@@ -1,0 +1,50 @@
+# Team 14 · Studio North LTV bakeoff
+
+Studio North's management report uses contribution and acquisition cost to guide spending. This entry forecasts the **remaining contribution in January–December 2026** from the existing 24 cohorts. The report's first-twelve-receipts LTV measures a different window. We forecast three values for each of the official 1,152 rows and do not deduct historical CAC from future contribution.
+
+## Model
+
+The forecast starts from actual standard and premium subscribers in each cell. A ridge-regularized logistic model estimates renewal probability from prior plan, tenure, renewal calendar month, channel and customer need. It uses separate adjustments for the first two renewals and a change in the log-tenure slope after month six. Standard members who renew can upgrade at historical rates by need and first versus later renewal. No premium-to-standard transitions were observed, so premium remains absorbing conditional on renewal.
+
+Separate receipt regressions estimate net revenue and contribution per paid cycle. They use current plan, tenure, channel, need, a calendar trend and one annual sine/cosine pair. After the individual fit, coefficients are calibrated against cash posted at the acquisition-cohort × calendar-month grain used for scoring. This calibration uses membership-count weights and Huber loss, with a ridge penalty toward the individual fit. Refunds and variable costs are included through each cutoff, and the calibration assigns them to the ledger month.
+
+The renewal model gets one annual sine/cosine pair, with 100 times the regularization of ordinary renewal coefficients because only two annual cycles are observed. Tenure effects are held at age 24 beyond that age. The linear calendar trend in renewal moves at most six months past the origin. The cash trend is projected for the full 12 forecast months, and seasonal terms repeat annually.
+
+## Historical validation
+
+| Training through | Forecast horizon | Original age bands | Previous seasonal model | Cohort-month cash calibration |
+| --- | ---: | ---: | ---: | ---: |
+| December 2024 | 12 months | 24.823% | 5.270% | 5.159% |
+| March 2025 | 9 months | 23.312% | 5.088% | 4.830% |
+| June 2025 | 6 months | 20.627% | 3.234% | 3.225% |
+| July 2025 | 5 months | 19.630% | 3.618% | 3.617% |
+| August 2025 | 4 months | 17.934% | 3.268% | 3.257% |
+| September 2025 | 3 months | 17.682% | 2.726% | 2.668% |
+| October 2025 | 2 months | 15.014% | 2.151% | 2.124% |
+| November 2025 | 1 month | 13.768% | 2.051% | 2.028% |
+
+The metric is contribution WAPE after summing cells within acquisition cohort and calendar month. Only cohorts known at each origin enter its validation grid. The 12-month fold matches the contest horizon, though its oldest training cohort has only 12 observed receipts. The other folds test more mature cohorts over shorter horizons. The folds overlap and informed model selection. They do not measure performance on the private 2026 holdout.
+
+We also evaluate three overlapping full-year forecasts with training ending in October, November and December 2024. The selected model scores 6.303%, 5.418% and 5.159%. Using acquisition-cohort trend for renewal and keeping the same seasonal cash calibration scores 5.200%, 5.424% and 5.199%. The alternative helps the shortest-training window, while the calendar model does better on the longest-history annual fold and the October–December 2025 comparison. Retain both approaches in backtesting to make that trade-off visible.
+
+The new calibration and cash horizon improve eight of eight rolling origins and six of nine fixed six-month windows, with mean WAPE in the fixed windows moving from 4.931% to 4.919%. Results are mixed on disjoint quarters, with improvements in Q2 and Q4 and small increases in Q1 and Q3. For age 13+ the new model also improves two of the four quarters. Holding the calibrated cash trend at six months gives 5.262% WAPE on the 12-month fold. Extending it to nine months gives 5.212%, and twelve months gives 5.159%. The longer trend remains an extrapolation.
+
+For October–December 2025, the released hierarchical shifted-Beta-Geometric plus Gamma historical forecast has **6.604% contribution WAPE** after reconstructing contribution from its published gross forecasts. We use the same age- and segment-specific observed contribution-to-gross ratios, with pooled renewal-age fallback, as the release's 2026 baseline conversion. Both methods score on the same 252 rows before aggregation. The selected model has **2.668%** on that comparison. The 2026 instructor benchmark remains unchanged.
+
+## Run
+
+Use the public observed data at commit `e57bbbec463a40942c7ad6dae4d04f18b0e16ad8` and Python 3.12.
+
+```text
+uv sync --frozen
+uv run --frozen python main.py --data-dir /path/to/released/data --prediction-grid prediction_grid.csv --output outputs/predictions.csv --seed 20261116
+uv run --frozen python backtest.py /path/to/pinned/customer-economics-lab
+uv run --frozen python backtest.py /path/to/pinned/customer-economics-lab --fixed-six
+uv run --frozen python backtest.py /path/to/pinned/customer-economics-lab --fixed-twelve
+```
+
+The entry reads the eight supplied tables, requires no runtime network access, and writes a hash and timing receipt next to the forecast. The backtest uses the release's historical cohort aggregates to obtain origin exposures and scoring labels. It trains each candidate using the raw records truncated to its origin.
+
+## Team review
+
+Try model changes on a branch or fork, then open a pull request with the model assumption, the 12-month and fixed-six comparison against the current entry, and the result of a forecast validation. Keep personal reports, credentials and local outputs outside commits. The entry points for review are `plan_model.py` for model mechanics, `main.py` for the contest interface, and `backtest.py` for scoring.
