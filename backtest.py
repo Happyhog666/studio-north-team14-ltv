@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from main import EXPOSURES, KEYS, PREDICTIONS, load_tables, predict, predict_with_bands, validate_output
+from main import EXPOSURES, KEYS, PREDICTIONS, load_tables, predict_with_bands, validate_output
 from plan_model import forecast_plans
 
 
@@ -92,11 +92,16 @@ def main():
         previous_seasonal[PREDICTIONS] = pd.DataFrame(
             forecast_plans(training, grid), index=grid.index, columns=PREDICTIONS,
         )
+        published = grid.copy()
+        published[PREDICTIONS] = pd.DataFrame(
+            forecast_plans(training, grid, calibrate_cash=True, cash_horizon=12),
+            index=grid.index, columns=PREDICTIONS,
+        )
         candidates = {
             'age bands': previous, 'plan states with cohort trend': cohort_model,
             'calendar model with seasonal receipts': previous_calendar,
             'calendar model with seasonal receipts and renewal': previous_seasonal,
-            'calendar model with cash calibrated to cohort-month totals': predict(training, grid, seed=20261116),
+            'calendar model with cash calibrated to cohort-month totals': published,
         }
         if args.fixed_twelve:
             alternate = grid.copy()
