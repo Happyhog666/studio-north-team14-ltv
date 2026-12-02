@@ -46,7 +46,10 @@ def main():
     fixed = parser.add_mutually_exclusive_group()
     fixed.add_argument('--fixed-six', action='store_true', help='Use nine six-month forecast windows.')
     fixed.add_argument('--fixed-twelve', action='store_true', help='Use three twelve-month forecast windows.')
+    parser.add_argument('--results', type=Path, help='Write full-precision scores to a new JSON file.')
     args = parser.parse_args()
+    if args.results is not None and args.results.exists():
+        parser.error('Use a new results path')
     source = args.source
     contract = json.loads(Path(__file__).with_name('submission-contract.json').read_text())
     tables = load_tables(source / 'data', contract)
@@ -63,6 +66,7 @@ def main():
         quarter_origins = set()
     quarterly = {}
     rolling = {}
+    score_rows = []
     for origin, horizon in origins:
         month = pd.Period(origin)
         cutoff = str((month + 1).start_time.date())
@@ -96,8 +100,15 @@ def main():
             'age bands': previous, 'plan states with cohort trend': cohort_model,
             'calendar model with seasonal receipts': previous_calendar,
             'calendar model with seasonal receipts and renewal': previous_seasonal,
-            'calendar model with cash calibrated to cohort-month totals': predict(training, grid, seed=20261116),
+            'candidate half-slope renewal tail': predict(training, grid, seed=20261116),
         }
+        for label, tail in [('calendar model with cash calibrated to cohort-month totals', 'baseline'),
+                            ('flat renewal tail at observed support', 'flat')]:
+            prediction = grid.copy()
+            prediction[PREDICTIONS] = pd.DataFrame(
+                forecast_plans(training, grid, calibrate_cash=True, cash_horizon=12,
+                               renewal_tail=tail), index=grid.index, columns=PREDICTIONS)
+            candidates[label] = prediction
         if args.fixed_twelve:
             alternate = grid.copy()
             alternate[PREDICTIONS] = pd.DataFrame(
@@ -110,6 +121,8 @@ def main():
             score = contribution_wape(validated, future)
             print(f'{origin} {horizon:2} months {name}: {score:.3%}', flush=True)
             rolling.setdefault(name, []).append(score)
+            score_rows.append({'training_cutoff': origin, 'horizon': horizon,
+                               'model': name, 'wape': float(score)})
             if origin in quarter_origins:
                 quarter_end = str((month + 3).start_time.date())
                 quarter_score = contribution_wape(
@@ -134,6 +147,9 @@ def main():
     if args.fixed_six or args.fixed_twelve:
         for name, scores in rolling.items():
             print(f'Mean WAPE across {len(origins)} fixed windows {name}: {sum(scores) / len(scores):.3%}', flush=True)
+    if args.results is not None:
+        args.results.parent.mkdir(parents=True, exist_ok=True)
+        args.results.write_text(json.dumps(score_rows, indent=2) + '\n')
 
 
 if __name__ == '__main__':

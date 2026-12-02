@@ -19,7 +19,8 @@ PREDICTIONS = ['predicted_retained','predicted_net_revenue','predicted_contribut
 def predict(tables: dict[str,pd.DataFrame], prediction_grid: pd.DataFrame, *, seed: int) -> pd.DataFrame:
     """Forecast the paid-plan mix and cash receipts from observed inputs."""
     grid = prediction_grid.copy()
-    values = forecast_plans(tables, grid, calibrate_cash=True, cash_horizon=12)
+    values = forecast_plans(tables, grid, calibrate_cash=True, cash_horizon=12,
+                            renewal_tail="slow")
     grid[PREDICTIONS] = pd.DataFrame(values, index=grid.index, columns=PREDICTIONS)
     return grid[KEYS + EXPOSURES + PREDICTIONS]
 
@@ -127,7 +128,7 @@ def main():
     args.output.parent.mkdir(parents=True,exist_ok=True)
     predictions.to_csv(args.output,index=False,float_format='%.10f',lineterminator='\n')
     sha = lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest()
-    receipt = {'model':'Seasonal plan transitions with cash calibrated to cohort-month totals',
+    receipt = {'model':'Half-slope renewal tail with unchanged calibrated cash model',
                'rows':len(predictions),'seed':args.seed,'elapsed_seconds':time.monotonic()-started,
                'source_sha256':sha(__file__),'model_sha256':sha(Path(__file__).with_name('plan_model.py')),
                'uv_lock_sha256':sha(Path(__file__).with_name('uv.lock')),

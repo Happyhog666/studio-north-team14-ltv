@@ -48,8 +48,14 @@ def _annual_cycle(month):
     return [np.sin(position), np.cos(position)]
 
 
-def _design(age, time, premium, partner, skill, first, season_month=None):
-    log_age = np.log(np.minimum(age, 24))
+def _design(age, time, premium, partner, skill, first, season_month=None,
+            tail_start=None, tail_weight=0.5):
+    if tail_start is None:
+        log_age = np.log(np.minimum(age, 24))
+    else:
+        # Preserve the fitted curve in support; damp its log-age slope outside it.
+        log_age = (np.log(np.minimum(age, tail_start))
+                   + tail_weight * np.log(np.maximum(np.asarray(age) / tail_start, 1)))
     columns = [
         np.ones_like(log_age), log_age, premium, partner, skill, log_age * premium,
         log_age * skill, age == 1, age == 2, np.maximum(0, log_age - np.log(6)),
@@ -118,19 +124,32 @@ def _calibrate_cohort_cash(design, paid, actual, initial):
 
 
 def forecast_plans(tables, grid, *, calendar_model=True, renewal_seasonality=True,
-                   calibrate_cash=False, cash_horizon=6, renewal_calendar=True):
+                   calibrate_cash=False, cash_horizon=6, renewal_calendar=True,
+                   renewal_tail="baseline", renewal_age_limit=None):
     """Carry the current mix of standard and premium subscribers forward."""
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
     renewals, paid, cash_by_cohort = training_records(tables, origin)
+    if renewal_tail not in {"baseline", "flat", "slow"}:
+        raise ValueError("Unknown renewal tail")
+    # The age mask is a diagnostic only: cash, upgrades and origin exposures stay fixed.
+    renewal_fit = renewals if renewal_age_limit is None else renewals.loc[
+        renewals.age.le(renewal_age_limit)]
+    if renewal_fit.empty:
+        raise ValueError("No renewal observations available")
+    tail_start = None if renewal_tail == "baseline" else float(renewal_fit.age.max())
+    if tail_start is not None and tail_start < 6:
+        raise ValueError("Tail extrapolation requires at least six observed renewal ages")
+    tail_weight = 0.0 if renewal_tail == "flat" else 0.5
     first = int(paid.entry.min())
     calendar_renewal = calendar_model and renewal_calendar
-    renewal_time = renewals.month if calendar_renewal else renewals.entry
+    renewal_time = renewal_fit.month if calendar_renewal else renewal_fit.entry
     seasonal_renewal = calendar_model and renewal_seasonality
     coefficients = _fit(
-        _design(renewals.age, renewal_time, renewals.previous, renewals.channel.eq("partner"),
-                renewals.primary_need.eq("build_skill"), first,
-                renewals.month if seasonal_renewal else None),
-        renewals.paid.to_numpy(dtype=float), 10,
+        _design(renewal_fit.age, renewal_time, renewal_fit.previous, renewal_fit.channel.eq("partner"),
+                renewal_fit.primary_need.eq("build_skill"), first,
+                renewal_fit.month if seasonal_renewal else None,
+                tail_start=tail_start, tail_weight=tail_weight),
+        renewal_fit.paid.to_numpy(dtype=float), 10,
     )
     standard = renewals.loc[renewals.paid & renewals.previous.eq(False)]
     upgraded = standard.groupby(["primary_need", standard.age.eq(1)]).premium.mean()
@@ -156,7 +175,8 @@ def forecast_plans(tables, grid, *, calendar_model=True, renewal_seasonality=Tru
         q_standard, q_premium = [
             _probability(_design(ages, renewal_time, np.full_like(ages, tier),
                                  np.full_like(ages, partner), np.full_like(ages, skill),
-                                 first, entry + ages if seasonal_renewal else None), coefficients)
+                                 first, entry + ages if seasonal_renewal else None,
+                                 tail_start=tail_start, tail_weight=tail_weight), coefficients)
             for tier in (False, True)
         ]
         premium = float(premium_counts.get((entry, channel, need), 0))
