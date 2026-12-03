@@ -4,6 +4,47 @@ This is Jiale's individual experiment branch. The default command on this
 branch runs Jiale's candidate. The model and earlier scores farther below
 describe the published Team 14 baseline.
 
+## Jiale's maturity adjustment
+
+In the January 2025 origin's 11-month forecast, the January 2024 acquisition
+cohort accounted for $91.42 of additional absolute contribution error at ages
+19–23. Total absolute error across all cohorts at age 19+ increased by $74.34,
+since several other cohorts improved. The January cohort was overpredicted
+even before the longer-history adjustment. Blending in the published forecast
+raised its predicted contribution by another $53.94, and keeping the cash
+trend through forecast month nine raised it by $37.48. The extra renewal
+seasonality also worsened some other cohort errors.
+
+Keep the published-forecast blend at zero when observed renewal tenure stops
+at age 12. The blend rises to its previous weight as the data reach age 18.
+Apply extra renewal seasonality with full weight through cohort tenure month
+three at the origin and taper to zero by month seven. Also fade that extra
+effect over the first six forecast tenure months outside the observed renewal
+range. The cash timing adjustment remains in place.
+
+| WAPE | Previous longer-history model | Maturity adjustment |
+| --- | ---: | ---: |
+| January 2025 origin, 11 months | 5.603% | 5.439% |
+| January 2025 origin, 11 months, tenure 19+ | 6.998% | 6.708% |
+| January 2025 origin, 11 months, tenure 13+ | 6.351% | 6.000% |
+| Six 6-month windows, January–June 2025 origins | 4.866% | 4.841% |
+| Three 9-month windows, January–March 2025 origins | 5.472% | 5.391% |
+| Tenure 19+, same 9-month windows | 7.992% | 7.978% |
+| Tenure 19+, October–December 2025 | 4.520% | 4.520% |
+
+The January 11-month age-13+ result remains above the 5.712% from before
+the longer-history changes. Some other individual windows also have higher
+age-19+ scores, even though the averages above are lower. The full 2026
+forecast takes the updated seasonality adjustment and passed the official
+validator. These historical results do not measure the private 2026 score.
+
+Reproduce the [maturity window scores](validation/jiale_mature_window_scores.csv)
+and the January 2025 cohort-month diagnosis:
+
+```text
+uv run --frozen python mature_window_backtest.py /path/to/pinned/customer-economics-lab maturity-scores.csv january-diagnosis.csv
+```
+
 ## Jiale's longer-history candidate
 
 For training histories longer than 12 monthly periods, apply three changes to
