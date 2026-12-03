@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from backtest import contribution_wape
-from jiale_model import CALIBRATION, COMMON, mix, renewal_blend, soften_cash
+from jiale_model import CALIBRATION, COMMON, forecast_jiale, mix, renewal_blend, short_history_tail, soften_cash
 from main import EXPOSURES, KEYS, PREDICTIONS, load_tables, predict, validate_output
 from plan_model import forecast_plans as published
 from temporal_model import training_records
@@ -43,8 +43,7 @@ def lead_for(grid, origin):
     return pd.to_datetime(grid.calendar_month).dt.to_period("M").astype("int64").to_numpy()[:, None] - origin
 
 
-def forecasts(tables, grid, origin):
-    records = training_records(tables, origin)
+def forecasts(tables, grid, origin, records):
     base = COMMON | CALIBRATION
     prior = renewal_blend(tables, grid, records, base)
     flat = renewal_blend(tables, grid, records, COMMON | {"cash_horizon": 0})
@@ -113,9 +112,18 @@ def main():
         future = history.loc[history.calendar_month.between(cutoff, end)].merge(
             known, on=KEYS[:3], validate="many_to_one")
         grid = future[KEYS + EXPOSURES].copy()
-        candidates = forecasts(training, grid, month.ordinal)
+        records = training_records(training, month.ordinal)
+        candidates = forecasts(training, grid, month.ordinal, records)
+        old_jiale = forecast_jiale(training, grid, flatten_short_history=False)
+        np.testing.assert_allclose(old_jiale, candidates[LABELS["renewal_penalty"]], rtol=0, atol=1e-10)
         selected = predict(training, grid, seed=20261116)[PREDICTIONS].to_numpy()
-        np.testing.assert_allclose(selected, candidates[LABELS["renewal_penalty"]], rtol=0, atol=1e-10)
+        tail = short_history_tail(records, month.ordinal)
+        if not tail:
+            np.testing.assert_array_equal(selected, old_jiale)
+        else:
+            within_support = grid.age_month.le(tail["renewal_cap"]).to_numpy()
+            np.testing.assert_array_equal(selected[within_support], old_jiale[within_support])
+        candidates["Jiale: flat renewal tail with less than 12 months of history"] = selected
         for name, values in candidates.items():
             prediction = grid.copy()
             prediction[PREDICTIONS] = values
@@ -126,14 +134,19 @@ def main():
                 predicted = prediction.loc[prediction.calendar_month.le(stop)]
                 totals = predicted.merge(observed[KEYS + ["contribution", "n_retained", "net_revenue"]],
                                          on=KEYS, validate="one_to_one")
-                mature = totals.age_month.ge(13)
-                mature_wape = (100 * contribution_wape(
-                    predicted.loc[predicted.age_month.ge(13)], observed.loc[observed.age_month.ge(13)]
-                ) if mature.any() else float("nan"))
+                def mature_wape(min_age):
+                    mature = observed.loc[observed.age_month.ge(min_age)]
+                    if mature.empty:
+                        return float("nan")
+                    return 100 * contribution_wape(predicted.loc[predicted.age_month.ge(min_age)], mature)
+
                 metrics.append(dict(
                     model=name, training_through=str(month), horizon_months=horizon,
                     forecast_rows=len(predicted), contribution_wape_pct=100 * contribution_wape(predicted, observed),
-                    age13_plus_contribution_wape_pct=mature_wape,
+                    age13_plus_contribution_wape_pct=mature_wape(13),
+                    age19_plus_contribution_wape_pct=mature_wape(19),
+                    oldest_observed_renewal_age=int(records[0].age.max()),
+                    flat_tail_start_age=tail.get("renewal_cap") if values is selected else None,
                     contribution_bias_pct=100 * (totals.predicted_contribution.sum() - totals.contribution.sum())
                     / totals.contribution.abs().sum(),
                     retained_wape_pct=100 * totals.predicted_retained.sub(totals.n_retained).abs().sum()

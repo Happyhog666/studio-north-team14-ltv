@@ -11,20 +11,31 @@ of 75% and 25%. Average expected forecasts from renewal models with ridge
 penalties of 10 and 20. This reduces reliance on the weaker penalty's
 estimated tenure and time effects. Preserve the previous candidate's cash
 adjustment, which blends 20% of a separate fixed-trend forecast into months
-7–12. The seasonal cash terms still repeat annually. Beyond tenure month 24,
-the model holds fitted tenure effects constant and continues rolling forward
-membership and the seasonal calendar.
+7–12. The seasonal cash terms still repeat annually.
+
+When the observed training span is shorter than 12 monthly periods and
+observed renewal tenure reaches six months, cap the renewal tenure effect at the
+oldest observed renewal age. This adapts the flat-tail diagnostic from
+[Yun-Hao's experiment](https://github.com/Happyhog666/studio-north-team14-ltv/pull/1).
+With longer training histories, keep the tenure cap at age 24. The cap affects
+the tenure terms of renewal. Calendar and cohort trends, plan upgrades, and
+the cash model retain their existing settings.
 
 | Model | Four 3-month windows | Nine 6-month windows | Three 9-month windows | Three 12-month windows |
 | --- | ---: | ---: | ---: | ---: |
 | Published Team 14 baseline | 2.978% | 4.919% | 5.685% | 5.627% |
 | Jiale's previous candidate | 2.981% | 4.910% | 5.741% | 5.468% |
 | Jiale's stronger renewal regularization | 2.989% | 4.894% | 5.705% | 5.346% |
+| Jiale's short-history flat renewal tail | 2.989% | 4.848% | 5.705% | 5.124% |
 
-On the October, November, and December 2024 origins, the candidate's
-12-month WAPE was 5.372%, 5.498%, and 5.168%. The previous candidate
-scored 5.794%, 5.433%, and 5.177%. These windows overlap and were used
-for selection. They do not estimate performance on an untouched 2026 holdout.
+Across the October, November, and December 2024 origins, 12-month WAPE
+moved from 5.372%, 5.498%, and 5.168% to 4.830%, 5.374%, and 5.168%.
+The first two folds use renewal caps of 9 and 10 months, respectively.
+The December 2024 annual fold and the October–December 2025 mature-member
+window have identical predictions to the prior model. For member tenure 19+
+months in the latter window, WAPE remains 4.595%. These windows overlap and
+informed model selection. The full-history 2026 forecast does not trigger the
+short-history rule and is byte-for-byte identical to the prior forecast.
 
 Run the forecast with the command in the Run section. Reproduce the candidate
 comparison with:
@@ -36,7 +47,7 @@ uv run --frozen python refine_backtest.py /path/to/pinned/customer-economics-lab
 The [aggregate window scores](validation/jiale_backtest_scores.csv) include
 every candidate in this comparison. The 1,152-row 2026 forecast passed the
 released grid and business-constraint validator. Fitting and prediction took
-about 2.2 seconds on the local CPU with one BLAS thread.
+a few seconds on the local CPU with one BLAS thread.
 
 Studio North's management report uses contribution and acquisition cost to guide spending. This entry forecasts the **remaining contribution in January–December 2026** from the existing 24 cohorts. The report's first-twelve-receipts LTV measures a different window. We forecast three values for each of the official 1,152 rows and do not deduct historical CAC from future contribution.
 
