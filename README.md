@@ -4,6 +4,46 @@ This is Jiale's individual experiment branch. The default command on this
 branch runs Jiale's candidate. The model and earlier scores farther below
 describe the published Team 14 baseline.
 
+## Jiale's seasonal adjustment through month 13
+
+In the January 2025 origin's 11-month forecast, the prior model added
+$426.85 of absolute contribution error at ages 13–18 versus the Jiale
+model from before the longer-history changes. The September–November 2024
+acquisition cohorts account for $303.27 of this increase. The extra renewal
+seasonality lowered expected retention and contribution for several cohorts
+whose contribution was already underpredicted. Across ages 13–18 it lowered
+forecast contribution by $444.68 and expected retained member-months by
+12.42. The cash timing change added $344.23 in contribution, concentrated
+in different cohort-months. The published-model blend was inactive at this
+origin because observed renewals reached only age 12.
+
+Keep the existing extra seasonal weight through forecast tenure month nine.
+Then reduce it linearly to zero at tenure month 13. The rule only changes the
+additional early-cohort renewal seasonality. It keeps the underlying
+seasonal model, cash timing, and mature-cohort blend.
+
+| WAPE | Previous model | Seasonal taper |
+| --- | ---: | ---: |
+| January 2025 origin, 11 months, tenure 13–18 | 5.841% | 5.487% |
+| January 2025 origin, 11 months, tenure 13+ | 6.000% | 5.710% |
+| January 2025 origin, 11 months, tenure 19+ | 6.708% | 6.708% |
+| January 2025 origin, 11 months, overall | 5.439% | 5.376% |
+| Six 6-month windows, January–June 2025 origins | 4.841% | 4.835% |
+| Three 9-month windows, January–March 2025 origins | 5.391% | 5.356% |
+
+The age-13+ reference before the longer-history changes was 5.712%.
+Age-19+ predictions are unchanged across the historical comparisons and the
+official 2026 grid. The 2026 run changed 168 of 1,152 rows, including 84 at
+ages 13–18, and passed the official validator. The historical windows
+overlap and informed model selection.
+
+Reproduce the [window scores](validation/jiale_mid_tenure_scores.csv) and
+the cohort-month diagnosis:
+
+```text
+uv run --frozen python mid_tenure_backtest.py /path/to/pinned/customer-economics-lab mid-tenure-scores.csv january-mid-tenure-diagnosis.csv
+```
+
 ## Jiale's maturity adjustment
 
 In the January 2025 origin's 11-month forecast, the January 2024 acquisition
