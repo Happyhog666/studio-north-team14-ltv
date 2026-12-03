@@ -4,7 +4,43 @@ This is Jiale's individual experiment branch. The default command on this
 branch runs Jiale's candidate. The model and earlier scores farther below
 describe the published Team 14 baseline.
 
-## Jiale's candidate
+## Jiale's longer-history candidate
+
+For training histories longer than 12 monthly periods, apply three changes to
+the earlier Jiale model:
+
+- Give the stronger annual renewal seasonality model up to 50% weight on the
+  ridge-10 renewal component. Weight decreases as the cohort ages and reaches
+  zero at 12 months of tenure at the forecast origin.
+- Blend in the published Team 14 forecast for cohorts older than eight
+  months. Its weight increases to 50% by month 14 and stays there.
+- Keep the cash trend for forecast months seven through nine. Apply the
+  previously introduced cash softening from month ten onward.
+
+| WAPE | Earlier Jiale | Longer-history candidate |
+| --- | ---: | ---: |
+| Six 6-month windows, January–June 2025 origins | 4.984% | 4.866% |
+| Three 9-month windows, January–March 2025 origins | 5.705% | 5.472% |
+| Tenure 19+, same 9-month windows | 8.375% | 7.992% |
+| Tenure 19+, October–December 2025 | 4.595% | 4.520% |
+| Twelve-month window, December 2024 origin | 5.168% | 5.168% |
+
+The last row has exactly 12 months of training, so the new adjustments do
+not activate. The full 2026 run uses the complete observed history and
+activates them. Mature-member gains vary by window. For the January 2025
+origin's 11-month forecast, WAPE improved from 5.859% to 5.603% overall,
+while tenure-19+ WAPE rose from 6.722% to 6.998%. The official validator
+accepted all 1,152 rows. Two runs
+at seed 20261116 produced identical files. The overlapping validation
+windows informed model selection and do not measure private 2026 accuracy.
+
+Reproduce the [longer-history window scores](validation/jiale_long_history_scores.csv):
+
+```text
+uv run --frozen python long_history_backtest.py /path/to/pinned/customer-economics-lab long-history-scores.csv
+```
+
+## Jiale's shorter-history candidate
 
 Forecast renewal with both a calendar trend and a cohort trend, with weights
 of 75% and 25%. Average expected forecasts from renewal models with ridge
@@ -35,7 +71,7 @@ The December 2024 annual fold and the October–December 2025 mature-member
 window have identical predictions to the prior model. For member tenure 19+
 months in the latter window, WAPE remains 4.595%. These windows overlap and
 informed model selection. The full-history 2026 forecast does not trigger the
-short-history rule and is byte-for-byte identical to the prior forecast.
+short-history rule.
 
 Run the forecast with the command in the Run section. Reproduce the candidate
 comparison with:

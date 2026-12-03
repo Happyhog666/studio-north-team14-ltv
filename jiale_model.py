@@ -3,12 +3,13 @@
 import numpy as np
 import pandas as pd
 
+from plan_model import forecast_plans as published_forecast
 from temporal_model import forecast_plans, training_records
 
 
 COMMON = dict(season=1, seasonal_weight=0.1, cash_fit="huber", cash_horizon=12)
 CALIBRATION = dict(cash_penalty=350, cash_threshold=5, cash_mix=0.5)
-MODEL_NAME = "Jiale: renewal ridge blend with a flat tail for short histories"
+MODEL_NAME = "Jiale: cohort-tenure blend with renewal seasonality for longer histories"
 SHORT_HISTORY_MONTHS = 12
 MIN_TAIL_START_AGE = 6
 
@@ -47,7 +48,22 @@ def short_history_tail(records, origin):
     return {"renewal_cap": oldest_renewal}
 
 
-def forecast_jiale(tables, grid, *, flatten_short_history=True):
+def adjust_with_long_history(tables, grid, origin, records, base, prior, flat, settings):
+    """Use different forecast adjustments for younger and more mature cohorts."""
+    acquired = pd.to_datetime(grid.cohort_month).dt.to_period("M").astype("int64").to_numpy()
+    tenure = (origin - acquired)[:, None]
+    mature_weight = 0.5 * np.clip((tenure - 8) / 6, 0, 1)
+    seasonal_weight = 0.5 * np.clip((12 - tenure) / 6, 0, 1)
+    baseline = np.asarray(published_forecast(tables, grid, calibrate_cash=True, cash_horizon=12))
+    seasonal = renewal_blend(tables, grid, records, settings | {"seasonal_weight": 0.22})
+
+    forecast_months = pd.to_datetime(grid.calendar_month).dt.to_period("M").astype("int64").to_numpy()
+    lead = (forecast_months - origin)[:, None]
+    cash_delta = 0.20 * (lead > 6) * (lead <= 9) * (prior - flat)
+    return mix(base, baseline, mature_weight) + seasonal_weight * (seasonal - prior) + cash_delta
+
+
+def forecast_jiale(tables, grid, *, flatten_short_history=True, adjust_long_history=True):
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
     records = training_records(tables, origin)
     tail = short_history_tail(records, origin) if flatten_short_history else {}
@@ -56,4 +72,8 @@ def forecast_jiale(tables, grid, *, flatten_short_history=True):
     flat = renewal_blend(tables, grid, records, COMMON | {"cash_horizon": 0} | tail)
     stronger = renewal_blend(tables, grid, records, calibrated | {"renewal_penalty": 20})
     previous_candidate = soften_cash(grid, origin, prior, flat)
-    return stronger_ridge_blend(previous_candidate, prior, stronger)
+    base = stronger_ridge_blend(previous_candidate, prior, stronger)
+    observed_months = origin - int(records[1].entry.min()) + 1
+    if adjust_long_history and observed_months > SHORT_HISTORY_MONTHS:
+        return adjust_with_long_history(tables, grid, origin, records, base, prior, flat, calibrated)
+    return base

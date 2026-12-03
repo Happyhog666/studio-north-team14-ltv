@@ -7,7 +7,7 @@ import pandas as pd
 
 from backtest import contribution_wape
 from jiale_model import CALIBRATION, COMMON, forecast_jiale, mix, renewal_blend, short_history_tail, soften_cash
-from main import EXPOSURES, KEYS, PREDICTIONS, load_tables, predict, validate_output
+from main import EXPOSURES, KEYS, PREDICTIONS, load_tables, validate_output
 from plan_model import forecast_plans as published
 from temporal_model import training_records
 
@@ -114,9 +114,9 @@ def main():
         grid = future[KEYS + EXPOSURES].copy()
         records = training_records(training, month.ordinal)
         candidates = forecasts(training, grid, month.ordinal, records)
-        old_jiale = forecast_jiale(training, grid, flatten_short_history=False)
+        old_jiale = forecast_jiale(training, grid, flatten_short_history=False, adjust_long_history=False)
         np.testing.assert_allclose(old_jiale, candidates[LABELS["renewal_penalty"]], rtol=0, atol=1e-10)
-        selected = predict(training, grid, seed=20261116)[PREDICTIONS].to_numpy()
+        selected = forecast_jiale(training, grid, adjust_long_history=False)
         tail = short_history_tail(records, month.ordinal)
         if not tail:
             np.testing.assert_array_equal(selected, old_jiale)

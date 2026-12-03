@@ -131,6 +131,7 @@ def main():
                'rows':len(predictions),'seed':args.seed,'elapsed_seconds':time.monotonic()-started,
                'source_sha256':sha(__file__),'model_sha256':sha(Path(__file__).with_name('jiale_model.py')),
                'forecast_engine_sha256':sha(Path(__file__).with_name('temporal_model.py')),
+               'published_model_sha256':sha(Path(__file__).with_name('plan_model.py')),
                'uv_lock_sha256':sha(Path(__file__).with_name('uv.lock')),
                'contract_sha256':sha(contract_path),'prediction_grid_sha256':sha(args.prediction_grid),
                'input_sha256':{name:sha(args.data_dir/(name+'.csv')) for name in tables},
