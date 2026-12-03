@@ -8,7 +8,7 @@ import pandas as pd
 
 from backtest import contribution_wape
 from jiale_model import CALIBRATION, COMMON, forecast_jiale, renewal_blend
-from main import EXPOSURES, KEYS, PREDICTIONS, load_tables, predict, validate_output
+from main import EXPOSURES, KEYS, PREDICTIONS, load_tables, validate_output
 from temporal_model import training_records
 
 
@@ -94,7 +94,7 @@ def main():
         horizons = sorted({remaining} | {n for n in (3, 6, 9) if n < remaining and month.year == 2025})
         training, grid, actual = fold(tables, history, month, remaining)
         models = candidates(training, grid, month)
-        production = predict(training, grid, seed=20261116)[PREDICTIONS].to_numpy()
+        production = forecast_jiale(training, grid, use_recent_renewals=True)
         selected = "Flexible tenure and first three renewals"
         np.testing.assert_allclose(production, models[selected], rtol=0, atol=1e-10)
         mature = grid.age_month.ge(19).to_numpy()

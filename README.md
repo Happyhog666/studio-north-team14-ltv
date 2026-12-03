@@ -1,8 +1,71 @@
 # Team 14 · Studio North LTV bakeoff
 
-This is Jiale's individual experiment branch. The default command on this
-branch runs Jiale's candidate. The model and earlier scores farther below
-describe the published Team 14 baseline.
+This branch is Team 14's final competition entry. It forecasts the remaining
+January–December 2026 contribution from the 24 observed acquisition cohorts.
+The default command in the [Run section](#run) fits the final model from
+the eight released tables. Older sections preserve the team's validation history.
+
+## Final competition model
+
+- **Jiale's renewal model** starts from the observed standard and premium members,
+  fits regularized renewal by tenure, plan, calendar month and acquisition cohort,
+  and carries the paid-plan mix forward. The recent acquisition-cohort correction
+  acts directly on the next three renewal probabilities. The flexible-tenure
+  adjustment tapers to zero by forecast age 19.
+- **Yun-Hao's tail experiment** motivates holding the tenure effect flat after
+  the last observed renewal age when training spans fewer than 12 months.
+  With more history we retain the longer-history curve. The original half-slope
+  proposal and flat diagnostic both appear in the comparison.
+  [Yun-Hao's PR](https://github.com/Happyhog666/studio-north-team14-ltv/pull/1)
+- **Final cash calibration** adds half of the estimated recent cohort-level cash
+  residual to the net revenue and contribution forecasts for newer acquisition
+  cohorts. The adjustment is fitted from paid renewal cycles, uses a six-month
+  decay time scale and a shrinkage weight of 100, and tapers with both age at the
+  cutoff and forecast age. Its weight reaches zero at seven months of age at the
+  cutoff or 19 months of forecast age. It applies with more than 12 training months.
+- **Yining's cash experiment** fits subscription gross, add-ons, discounts,
+  refunds and variable costs separately. It improves the three annual windows
+  over the fixed team baseline. Blending a quarter of its per-member cash
+  difference into the final forecast improves January overall WAPE from
+  5.345% to 5.335%, while age 13–18 WAPE rises from 5.458% to 5.466% and the
+  six-month overall mean rises from 4.798% to 4.806%. The final entry uses the
+  direct cash calibration. [Yining's PR](https://github.com/Happyhog666/studio-north-team14-ltv/pull/2)
+
+| Contribution WAPE | Team baseline | Yun-Hao half-slope | Yining cash components | Previous Jiale | Final |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Three 12-month windows, 2024 origins | 5.627% | 5.383% | 5.539% | 5.124% | 5.124% |
+| Six 6-month windows, Jan–Jun 2025 origins | 4.961% | 4.971% | 5.009% | 4.814% | 4.798% |
+| Three 9-month windows, Jan–Mar 2025 origins | 5.685% | 5.710% | 5.685% | 5.344% | 5.330% |
+| January 2025 cutoff, next 11 months, all ages | 5.955% | 5.901% | 5.894% | 5.348% | 5.345% |
+| Same window, ages 13–18 | 5.264% | 5.198% | 5.267% | 5.461% | 5.458% |
+| Same window, ages 13+ | 5.608% | 5.456% | 5.593% | 5.689% | 5.687% |
+| Same window, ages 19+ | 7.141% | 6.607% | 7.047% | 6.708% | 6.708% |
+| October–December 2025, all ages | 2.668% | 2.669% | 2.712% | 2.676% | 2.690% |
+
+The cash calibration improves 24 of 26 overlapping long-history windows
+against the previous Jiale model. All age-19+ forecasts and all expected
+membership counts are identical to that model. The validation windows
+informed selection and are not independent. All three full-year historical
+windows have much shorter training histories than the competition forecast.
+The 2026 grid also reaches age 35, compared with age 23 in the observed data.
+The frozen tenure curve, limited calendar drift and recorded plan transitions
+are extrapolation assumptions. The instructor's private 2026 score is unknown.
+
+Two offline runs using the frozen lockfile, Python 3.12.13 and seed 20261116
+produced byte-identical forecasts. Fitting and prediction took 4.52 and 5.13
+seconds on one BLAS thread. All 1,152 rows passed the course prediction validator.
+The forecast SHA-256 is
+`a6e267d19a25af6ddd9af9d27b0c63e07b17e8eb5ac524d8882519b57d219a4c`.
+
+Reproduce [the same-window team comparison](validation/team_final_comparison.csv)
+with the local checkouts of the two proposal commits:
+
+```text
+git fetch origin refs/pull/1/head:refs/remotes/origin/pr-1 refs/pull/2/head:refs/remotes/origin/pr-2
+git worktree add --detach ../yun-hao aec7c767b386fef341548eaaf0c86ba40a308842
+git worktree add --detach ../yining e0f3336a1109b646d9b4d24dc66f27e959b684aa
+uv run --frozen python team_backtest.py /path/to/pinned/customer-economics-lab ../yun-hao ../yining team-scores.csv
+```
 
 ## Jiale's three-renewal cohort adjustment
 

@@ -9,7 +9,7 @@ from temporal_model import forecast_plans, training_records
 
 COMMON = dict(season=1, seasonal_weight=0.1, cash_fit="huber", cash_horizon=12)
 CALIBRATION = dict(cash_penalty=350, cash_threshold=5, cash_mix=0.5)
-MODEL_NAME = "Jiale: flexible tenure curve with a three-renewal cohort adjustment"
+MODEL_NAME = "Team 14: three-renewal cohort forecast with young-cohort cash calibration"
 SHORT_HISTORY_MONTHS = 12
 MIN_TAIL_START_AGE = 6
 
@@ -48,6 +48,19 @@ def short_history_tail(records, origin):
     return {"renewal_cap": oldest_renewal}
 
 
+def young_cohort_cash_adjustment(tables, grid, origin, records, settings, prior):
+    """Partially adjust receipts using recent paid cycles in young cohorts."""
+    adjusted = renewal_blend(tables, grid, records, settings | {
+        "cash_cell_prior": 100, "cash_cell_recency": 6,
+    })
+    entry = pd.to_datetime(grid.cohort_month).dt.to_period("M").astype("int64").to_numpy()
+    origin_tenure = origin - entry
+    age = grid.age_month.to_numpy()
+    young_weight = np.clip((7 - origin_tenure) / 4, 0, 1)
+    age_weight = np.clip((19 - age) / 3, 0, 1)
+    return (0.5 * young_weight * age_weight)[:, None] * (adjusted[:, 1:] - prior[:, 1:])
+
+
 def adjust_with_long_history(tables, grid, origin, records, base, prior, flat, settings, *,
                              mature_guard, taper_mid_tenure):
     """Use different forecast adjustments for younger and more mature cohorts."""
@@ -76,7 +89,8 @@ def adjust_with_long_history(tables, grid, origin, records, base, prior, flat, s
 
 
 def forecast_jiale(tables, grid, *, flatten_short_history=True, adjust_long_history=True,
-                   mature_guard=True, taper_mid_tenure=True, use_recent_renewals=False):
+                   mature_guard=True, taper_mid_tenure=True, use_recent_renewals=False,
+                   use_young_cash=False):
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
     records = training_records(tables, origin)
     tail = short_history_tail(records, origin) if flatten_short_history else {}
@@ -99,4 +113,6 @@ def forecast_jiale(tables, grid, *, flatten_short_history=True, adjust_long_hist
             })
             weight = 0.25 * np.clip((19 - grid.age_month.to_numpy()) / 6, 0, 1)
             base += weight[:, None] * (adjusted - prior)
+        if use_young_cash:
+            base[:, 1:] += young_cohort_cash_adjustment(tables, grid, origin, records, calibrated, prior)
     return base
