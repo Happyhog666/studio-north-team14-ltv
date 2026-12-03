@@ -46,6 +46,7 @@ def main():
     fixed = parser.add_mutually_exclusive_group()
     fixed.add_argument('--fixed-six', action='store_true', help='Use nine six-month forecast windows.')
     fixed.add_argument('--fixed-twelve', action='store_true', help='Use three twelve-month forecast windows.')
+    parser.add_argument('--comparison-output', type=Path, help='Write exact baseline/candidate window scores as CSV.')
     args = parser.parse_args()
     source = args.source
     contract = json.loads(Path(__file__).with_name('submission-contract.json').read_text())
@@ -61,6 +62,7 @@ def main():
     if args.fixed_twelve:
         origins = [(str(month), 12) for month in pd.period_range('2024-10', '2024-12', freq='M')]
         quarter_origins = set()
+    comparison = []
     quarterly = {}
     rolling = {}
     for origin, horizon in origins:
@@ -96,8 +98,20 @@ def main():
             'age bands': previous, 'plan states with cohort trend': cohort_model,
             'calendar model with seasonal receipts': previous_calendar,
             'calendar model with seasonal receipts and renewal': previous_seasonal,
-            'calendar model with cash calibrated to cohort-month totals': predict(training, grid, seed=20261116),
+            'component cash calibrated to cohort-month totals': predict(training, grid, seed=20261116),
         }
+        direct = grid.copy()
+        direct[PREDICTIONS] = pd.DataFrame(
+            forecast_plans(training, grid, calibrate_cash=True, cash_horizon=12),
+            index=grid.index, columns=PREDICTIONS,
+        )
+        candidates['direct cash calibrated to cohort-month totals (baseline)'] = direct
+        baseline_score = contribution_wape(validate_output(direct, grid), future)
+        candidate_score = contribution_wape(
+            validate_output(candidates['component cash calibrated to cohort-month totals'], grid), future)
+        comparison.append({'training_cutoff': origin, 'horizon_months': horizon,
+                           'baseline_wape': baseline_score, 'candidate_wape': candidate_score,
+                           'difference_pp': 100 * (candidate_score - baseline_score)})
         if args.fixed_twelve:
             alternate = grid.copy()
             alternate[PREDICTIONS] = pd.DataFrame(
@@ -131,6 +145,9 @@ def main():
     for name, scores in quarterly.items():
         quarters = ', '.join(f'{score:.3%}' for score in scores)
         print(f'2025 nonoverlapping quarterly WAPE {name}: {quarters}', flush=True)
+    if args.comparison_output:
+        args.comparison_output.parent.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame(comparison).to_csv(args.comparison_output, index=False)
     if args.fixed_six or args.fixed_twelve:
         for name, scores in rolling.items():
             print(f'Mean WAPE across {len(origins)} fixed windows {name}: {sum(scores) / len(scores):.3%}', flush=True)

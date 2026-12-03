@@ -3,11 +3,14 @@ import numpy as np
 import pandas as pd
 
 
+CASH_COMPONENTS = ["subscription_gross", "addon_gross", "discount", "refund", "cost"]
+
+
 def _month(dates):
     return pd.to_datetime(dates, format="mixed").dt.to_period("M").astype("int64")
 
 
-def training_records(tables, origin):
+def training_records(tables, origin, *, component_cash=False):
     """Build observed subscription transitions and cash receipts at the cutoff."""
     campaigns = tables["campaign_spend"][["campaign_id", "channel"]].drop_duplicates()
     subjects = tables["acquisition_attribution"].merge(
@@ -36,6 +39,16 @@ def training_records(tables, origin):
     cash["net"] = cash.gross_amount - cash.discount_amount - cash.refund_amount
     cash["contribution"] = cash.net - cash.variable_cost
     cash_fields = ["net", "contribution"]
+    if component_cash:
+        # Keep refunds in their posted month, including refunds of older periods.
+        cash["subscription_gross"] = cash.gross_amount.where(cash.charge_type.eq("subscription"), 0)
+        cash["addon_gross"] = cash.gross_amount.where(cash.charge_type.eq("add_on"), 0)
+        cash["discount"] = cash.discount_amount
+        cash["refund"] = cash.refund_amount
+        cash["cost"] = cash.variable_cost
+        if not np.allclose(cash.subscription_gross + cash.addon_gross, cash.gross_amount):
+            raise ValueError("Unrecognized gross receipt charge type")
+        cash_fields = CASH_COMPONENTS
     by_period = cash.groupby("period_id")[cash_fields].sum()
     paid = paid.join(by_period, on="period_id", validate="one_to_one")
     entry_months = paid.drop_duplicates("person_id").set_index("person_id").entry
@@ -118,10 +131,10 @@ def _calibrate_cohort_cash(design, paid, actual, initial):
 
 
 def forecast_plans(tables, grid, *, calendar_model=True, renewal_seasonality=True,
-                   calibrate_cash=False, cash_horizon=6, renewal_calendar=True):
+                   calibrate_cash=False, cash_horizon=6, renewal_calendar=True, component_cash=False):
     """Carry the current mix of standard and premium subscribers forward."""
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
-    renewals, paid, cash_by_cohort = training_records(tables, origin)
+    renewals, paid, cash_by_cohort = training_records(tables, origin, component_cash=component_cash)
     first = int(paid.entry.min())
     calendar_renewal = calendar_model and renewal_calendar
     renewal_time = renewals.month if calendar_renewal else renewals.entry
@@ -141,8 +154,9 @@ def forecast_plans(tables, grid, *, calendar_model=True, renewal_seasonality=Tru
         paid.age, paid.month, paid.premium, paid.channel.eq("partner"),
         paid.primary_need.eq("build_skill"), origin, paid.month if calendar_model else None,
     )
+    cash_fields = CASH_COMPONENTS if component_cash else ["net", "contribution"]
     cash_coefficients = np.linalg.lstsq(
-        observed_cash, paid[["net", "contribution"]].fillna(0), rcond=None,
+        observed_cash, paid[cash_fields].fillna(0), rcond=None,
     )[0]
     if calibrate_cash:
         cash_coefficients = _calibrate_cohort_cash(observed_cash, paid, cash_by_cohort, cash_coefficients)
@@ -176,6 +190,13 @@ def forecast_plans(tables, grid, *, calendar_model=True, renewal_seasonality=Tru
             receipts = _cash_design(age_pair, months, np.array([0, 1]),
                                     np.full(2, partner), np.full(2, skill), origin,
                                     season_month) @ cash_coefficients
+            if component_cash:
+                # Independent robust calibrations can differ from fitting their sum.
+                receipts = np.maximum(receipts, 0)
+                gross = receipts[:, 0] + receipts[:, 1]
+                net_receipts = np.maximum(gross - receipts[:, 2] - receipts[:, 3], 0)
+                contribution_receipts = np.maximum(net_receipts - receipts[:, 4], 0)
+                receipts = np.column_stack([net_receipts, contribution_receipts])
             net, contribution = standard_count * receipts[0] + premium * receipts[1]
             by_age[age] = (standard_count + premium, net, contribution)
         results.update({row.Index: by_age[row.age_month] for row in rows.itertuples()})
