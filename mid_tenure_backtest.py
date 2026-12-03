@@ -8,7 +8,7 @@ import pandas as pd
 
 from backtest import contribution_wape
 from jiale_model import CALIBRATION, COMMON, forecast_jiale, mix, renewal_blend
-from main import EXPOSURES, KEYS, PREDICTIONS, load_tables, predict, validate_output
+from main import EXPOSURES, KEYS, PREDICTIONS, load_tables, validate_output
 from plan_model import forecast_plans as published
 from temporal_model import training_records
 
@@ -99,7 +99,7 @@ def main():
             known, on=KEYS[:3], validate="many_to_one")
         grid = future[KEYS + EXPOSURES].copy()
         models, components = build(training, grid, month)
-        selected = predict(training, grid, seed=20261116)[PREDICTIONS].to_numpy()
+        selected = forecast_jiale(training, grid)
         np.testing.assert_allclose(selected, models[SELECTED], rtol=0, atol=1e-10)
         mature = grid.age_month.ge(19).to_numpy()
         np.testing.assert_allclose(selected[mature], models[PRIOR][mature], rtol=0, atol=1e-10)

@@ -124,7 +124,7 @@ def forecast_plans(tables, grid, *, cash_horizon=6, renewal_time="cohort",
                    cash_cell_prior=0, cash_cell_recency=6, cash_cell_group="cohort", link="logit",
                    cash_trend_shape="cap", cash_fit="individual", cash_penalty=1000,
                    cash_threshold=10, renewal_newer_need=False, renewal_group_penalty=0,
-                   cash_mix=1.0):
+                   cash_mix=1.0, cohort_cycles=None):
     """Carry the current mix of standard and premium subscribers forward."""
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
     renewals, paid = records if records is not None else training_records(tables, origin)
@@ -201,6 +201,7 @@ def forecast_plans(tables, grid, *, cash_horizon=6, renewal_time="cohort",
         skill = need == "build_skill"
         ages = np.arange(origin - entry + 1, int(rows.age_month.max()) + 1)
         entry_months = np.full_like(ages, entry)
+        cohort_effect = np.ones(len(ages)) if cohort_cycles is None else np.arange(len(ages)) < cohort_cycles
         q_standard, q_premium = [
             _probability(np.column_stack([
                 _design(ages, entry_months, np.full_like(ages, tier),
@@ -208,7 +209,7 @@ def forecast_plans(tables, grid, *, cash_horizon=6, renewal_time="cohort",
                         first, origin, renewal_time, renewal_cap, renewal_horizon, seasonal_weight, hazard_shape),
                 *(((np.minimum(entry_months + ages, origin + renewal_horizon) - first) / 12 * skill,)
                   if renewal_newer_need else ()),
-                np.ones(len(ages))
+                cohort_effect
             ]), np.r_[coefficients, cohort_adjustments.get(entry, 0)], link)
             for tier in (False, True)
         ]

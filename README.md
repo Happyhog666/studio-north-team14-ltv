@@ -4,6 +4,35 @@ This is Jiale's individual experiment branch. The default command on this
 branch runs Jiale's candidate. The model and earlier scores farther below
 describe the published Team 14 baseline.
 
+## Jiale's three-renewal cohort adjustment
+
+With more than 12 observed months, fit an additional renewal curve with
+changes in log-tenure slope at months 3 and 12. Estimate a correction for
+each acquisition cohort using its past actual versus expected renewals,
+with a six-month exponential time scale and shrinkage toward zero. Apply
+that correction to the next three renewal probabilities. The resulting
+survivor counts carry forward into later months. Blend 25% of the difference
+from the original renewal curve into the previous forecast through age 13,
+then taper the weight to zero at age 19.
+
+| Contribution WAPE | Previous | Three-renewal adjustment |
+| --- | ---: | ---: |
+| January 2025 cutoff, next 11 months, all ages | 5.376% | 5.348% |
+| Same window, ages 13–18 | 5.487% | 5.461% |
+| Same window, ages 13+ | 5.710% | 5.689% |
+| Same window, ages 19+ | 6.708% | 6.708% |
+| Six 6-month windows, all ages | 4.835% | 4.814% |
+| Three 9-month windows, all ages | 5.356% | 5.344% |
+
+Overall WAPE improved in 18 of 26 overlapping long-history windows. The
+three historical full-year forecasts have at most 12 months of training
+and reproduce the previous model. On the official 2026 grid the model
+changes 600 of 1,152 rows, all below age 19. These comparisons informed
+selection; the 2026 outcomes were unavailable.
+
+Reproduce the [full comparison](validation/jiale_cohort_signal_scores.csv)
+with `python cohort_signal_backtest.py /path/to/pinned/customer-economics-lab scores.csv`.
+
 ## Jiale's seasonal adjustment through month 13
 
 In the January 2025 origin's 11-month forecast, the prior model added

@@ -9,7 +9,7 @@ from temporal_model import forecast_plans, training_records
 
 COMMON = dict(season=1, seasonal_weight=0.1, cash_fit="huber", cash_horizon=12)
 CALIBRATION = dict(cash_penalty=350, cash_threshold=5, cash_mix=0.5)
-MODEL_NAME = "Jiale: tenure-supported mature forecast with a tapered seasonal boost"
+MODEL_NAME = "Jiale: flexible tenure curve with a three-renewal cohort adjustment"
 SHORT_HISTORY_MONTHS = 12
 MIN_TAIL_START_AGE = 6
 
@@ -76,7 +76,7 @@ def adjust_with_long_history(tables, grid, origin, records, base, prior, flat, s
 
 
 def forecast_jiale(tables, grid, *, flatten_short_history=True, adjust_long_history=True,
-                   mature_guard=True, taper_mid_tenure=True):
+                   mature_guard=True, taper_mid_tenure=True, use_recent_renewals=False):
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
     records = training_records(tables, origin)
     tail = short_history_tail(records, origin) if flatten_short_history else {}
@@ -88,8 +88,15 @@ def forecast_jiale(tables, grid, *, flatten_short_history=True, adjust_long_hist
     base = stronger_ridge_blend(previous_candidate, prior, stronger)
     observed_months = origin - int(records[1].entry.min()) + 1
     if adjust_long_history and observed_months > SHORT_HISTORY_MONTHS:
-        return adjust_with_long_history(
+        base = adjust_with_long_history(
             tables, grid, origin, records, base, prior, flat, calibrated, mature_guard=mature_guard,
             taper_mid_tenure=taper_mid_tenure,
         )
+        if use_recent_renewals:
+            # Use recent cohort experience for the next three renewal decisions.
+            adjusted = renewal_blend(tables, grid, records, calibrated | {
+                "hazard_shape": "smooth_age", "cohort_cycles": 3, "cohort_penalty": 100, "recent_cohort": 6,
+            })
+            weight = 0.25 * np.clip((19 - grid.age_month.to_numpy()) / 6, 0, 1)
+            base += weight[:, None] * (adjusted - prior)
     return base
