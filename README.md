@@ -2,6 +2,10 @@
 
 Studio North's management report uses contribution and acquisition cost to guide spending. This entry forecasts the **remaining contribution in January–December 2026** from the existing 24 cohorts. The report's first-twelve-receipts LTV measures a different window. We forecast three values for each of the official 1,152 rows and do not deduct historical CAC from future contribution.
 
+## Branch experiment
+
+This branch tests independently calibrated cash components. See [EXPERIMENT.md](EXPERIMENT.md) for the hypothesis, complete 12-window comparison, limitations and reproduction commands. Annual mean WAPE improves from 5.6267% to 5.5386%; six-month mean worsens from 4.9190% to 4.9357%. The historical model description below refers to the fixed team baseline.
+
 ## Model
 
 The forecast starts from actual standard and premium subscribers in each cell. A ridge-regularized logistic model estimates renewal probability from prior plan, tenure, renewal calendar month, channel and customer need. It uses separate adjustments for the first two renewals and a change in the log-tenure slope after month six. Standard members who renew can upgrade at historical rates by need and first versus later renewal. No premium-to-standard transitions were observed, so premium remains absorbing conditional on renewal.
