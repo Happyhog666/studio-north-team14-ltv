@@ -5,6 +5,32 @@ January–December 2026 contribution from the 24 observed acquisition cohorts.
 The default command in the [Run section](#run) fits the final model from
 the eight released tables. Older sections preserve the team's validation history.
 
+## Mature member cash
+
+For forecast ages 19 and above, the first three forecast months can draw
+on the direct model of settled member payments. Its weight grows from
+zero at cutoff tenure 14 to one half at tenure 18. The weight fades over
+the three ages beyond the oldest paid age observed at the cutoff.
+
+| Contribution WAPE | Previous entry | Mature cash |
+| --- | ---: | ---: |
+| Fourth quarter of 2025 | 2.427141% | 2.401815% |
+| Same quarter, ages 19 and above | 4.520217% | 4.248186% |
+| Six 6-month windows, Jan–Jun 2025 origins | 4.841940% | 4.842121% |
+| Three 9-month windows, Jan–Mar 2025 origins | 5.177662% | 5.177662% |
+
+Of 26 overlapping long-history windows, seven improved, two worsened,
+and 17 were unchanged. The entry preserves expected membership counts and
+all forecasts below age 19. The private 2026 score is unknown.
+
+The official validator accepted all 1,152 rows. Two offline runs took
+30.61 and 28.30 seconds with seed 20261116 and produced the same
+SHA-256 `6ae6eff1f8db8017eb2169cbfec8650a6c43543852182c4b0203c9ee6f400f50`.
+The refinement changed 80 cash rows.
+
+Reproduce the [mature cash comparison](validation/mature_cash_scores.csv)
+with `uv run --frozen python rolling_calibration_backtest.py /path/to/pinned/customer-economics-lab mature-cash-scores.csv --mature-cash`.
+
 ## Recent renewals for young cohorts
 
 The entry compares each cohort's completed renewals to fitted renewal

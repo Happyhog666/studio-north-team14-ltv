@@ -9,7 +9,7 @@ from member_cash import refine_member_cash
 from temporal_model import _design, _fit, _probability, training_records
 
 
-MODEL_NAME = "Team 14: member cash with young-cohort renewal calibration"
+MODEL_NAME = "Team 14: young-cohort renewals with mature member cash"
 SEGMENTS = ["channel", "primary_need"]
 CELL = ["entry", *SEGMENTS]
 AGE_BINS = [0, 6, 12, 18, np.inf]
@@ -149,7 +149,8 @@ def calibrate_young_cohort_cash(forecast, grid, records, origin, lead, observed_
 
 
 def competition_forecast(tables, grid, *, replay_cache: MutableMapping | None = None,
-                         mid_tenure_survival=False, member_cash=False, young_renewals=False):
+                         mid_tenure_survival=False, member_cash=False, young_renewals=False,
+                         mature_cash=False):
     """Use recent retention misses to calibrate cash while preserving survivor forecasts."""
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
     records = training_records(tables, origin)
@@ -173,7 +174,7 @@ def competition_forecast(tables, grid, *, replay_cache: MutableMapping | None = 
     if mid_tenure_survival:
         base = apply_mid_tenure_survival(base, grid, records[1], origin, lead)
     if member_cash:
-        base = refine_member_cash(tables, grid, records[1], origin, lead, base)
+        base = refine_member_cash(tables, grid, records[1], origin, lead, base, mature_cash=mature_cash)
     if young_renewals:
         base = calibrate_young_cohort_cash(base, grid, records, origin, lead, observed_months)
     return base

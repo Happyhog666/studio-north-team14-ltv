@@ -19,6 +19,7 @@ def main():
     modes.add_argument("--mid-tenure", action="store_true", help="Evaluate the direct mid-tenure survival model.")
     modes.add_argument("--member-cash", action="store_true", help="Evaluate the member cash forecast.")
     modes.add_argument("--young-renewals", action="store_true", help="Evaluate recent renewals for young cohorts.")
+    modes.add_argument("--mature-cash", action="store_true", help="Evaluate the mature member cash forecast.")
     args = parser.parse_args()
     contract = json.loads(Path(__file__).with_name("submission-contract.json").read_text())
     tables = load_tables(args.release / "data", contract)
@@ -29,7 +30,12 @@ def main():
         remaining = min(12, pd.Period("2025-12").ordinal - month.ordinal)
         horizons = sorted({remaining} | {n for n in (3, 6, 9) if n < remaining and month.year == 2025})
         training, grid, actual = fold(tables, history, month, remaining)
-        if args.young_renewals:
+        if args.mature_cash:
+            settings = dict(mid_tenure_survival=True, member_cash=True, young_renewals=True)
+            prior = competition_forecast(training, grid, replay_cache=replay_cache, **settings)
+            forecast = competition_forecast(training, grid, replay_cache=replay_cache, mature_cash=True, **settings)
+            selected = "Mature cash"
+        elif args.young_renewals:
             prior = competition_forecast(
                 training, grid, replay_cache=replay_cache, mid_tenure_survival=True, member_cash=True)
             forecast = competition_forecast(
@@ -46,11 +52,11 @@ def main():
             prior = previous_forecast(training, grid)
             forecast = competition_forecast(training, grid, replay_cache=replay_cache)
             selected = "Rolling calibration"
-        if args.young_renewals and month == pd.Period("2025-09", freq="M"):
+        if args.mature_cash and month == pd.Period("2025-09", freq="M"):
             official = predict(training, grid, seed=20261116)[PREDICTIONS].to_numpy()
             np.testing.assert_array_equal(official, forecast)
-        is_mature = grid.age_month.ge(19).to_numpy()
-        np.testing.assert_array_equal(prior[is_mature], forecast[is_mature])
+        unchanged = grid.age_month.lt(19) if args.mature_cash else grid.age_month.ge(19)
+        np.testing.assert_array_equal(prior[unchanged.to_numpy()], forecast[unchanged.to_numpy()])
         np.testing.assert_array_equal(prior[:, 0], forecast[:, 0])
         if month.year == 2024:
             np.testing.assert_array_equal(prior, forecast)
