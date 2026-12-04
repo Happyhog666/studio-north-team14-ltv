@@ -5,6 +5,36 @@ January–December 2026 contribution from the 24 observed acquisition cohorts.
 The default command in the [Run section](#run) fits the final model from
 the eight released tables. Older sections preserve the team's validation history.
 
+## Recent renewals for young cohorts
+
+The entry compares each cohort's completed renewals to fitted renewal
+probabilities. It pools evidence within acquisition cohorts, weighting
+observations with a four-month decay and shrinking the correction toward
+zero. The forecast blends calendar and acquisition-time fits and applies
+half the resulting correction to the near-term cash estimate. The weight
+fades to zero at lead month six or tenure ten, and ramps up from 13 to 19
+observed months. The adjustment preserves all retained-count predictions.
+
+| Contribution WAPE | Member cash | With young-cohort renewals |
+| --- | ---: | ---: |
+| Fourth quarter of 2025 | 2.443986% | 2.427141% |
+| Six 6-month windows, Jan–Jun 2025 origins | 4.859853% | 4.841940% |
+| Three 9-month windows, Jan–Mar 2025 origins | 5.171556% | 5.177662% |
+| Fourth quarter of 2025, ages 19+ | 4.520217% | 4.520217% |
+
+Of the 26 overlapping long-history windows, 11 improved, 11 worsened, and
+four were unchanged. The largest regression was 0.170 percentage points in
+the August 2025 three-month window. The private 2026 score is unknown.
+
+Two offline runs with the locked dependencies and seed 20261116 took
+27.08 and 27.27 seconds and produced an identical SHA-256:
+`56bd61d8efe791fb638b0e0673b46fa22ac4f02fd66913c1debafe3b192ca162`.
+The course validator accepted all 1,152 rows. This update changed 120
+rows of cash forecasts and preserved the 972 rows at ages 10 and above.
+
+Reproduce the [young-cohort comparison](validation/young_cohort_renewal_scores.csv)
+with `uv run --frozen python rolling_calibration_backtest.py /path/to/pinned/customer-economics-lab young-cohort-scores.csv --young-renewals`.
+
 ## Member payment history
 
 The entry blends in a direct cash forecast for the first three forecast

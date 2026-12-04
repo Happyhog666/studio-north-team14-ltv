@@ -6,10 +6,10 @@ import pandas as pd
 
 from jiale_model import CALIBRATION, COMMON, SHORT_HISTORY_MONTHS, forecast_jiale, renewal_blend
 from member_cash import refine_member_cash
-from temporal_model import _fit, _probability, training_records
+from temporal_model import _design, _fit, _probability, training_records
 
 
-MODEL_NAME = "Team 14: mid-tenure survival with observed member cash"
+MODEL_NAME = "Team 14: member cash with young-cohort renewal calibration"
 SEGMENTS = ["channel", "primary_need"]
 CELL = ["entry", *SEGMENTS]
 AGE_BINS = [0, 6, 12, 18, np.inf]
@@ -115,13 +115,47 @@ def apply_mid_tenure_survival(base, grid, paid, origin, lead):
     return base
 
 
+def calibrate_young_cohort_cash(forecast, grid, records, origin, lead, observed_months):
+    """Use recent cohort renewal surprises to adjust cash early in tenure."""
+    age = grid.age_month.to_numpy()
+    eligible = (age < 10) & (lead < 6) & (forecast[:, 0] > 0)
+    if observed_months <= 13 or not eligible.any():
+        return forecast
+    renewals, paid = records
+    target = renewals.paid.to_numpy(dtype=float)
+    entry = pd.PeriodIndex(grid.loc[eligible, "cohort_month"], freq="M").asi8
+    decay = np.exp((renewals.month - origin) / 4)
+    recent = np.zeros(eligible.sum())
+    for clock, share in (("calendar", 0.75), ("cohort", 0.25)):
+        design = _design(renewals.age, renewals.entry, renewals.previous,
+                         renewals.channel.eq("partner"), renewals.primary_need.eq("build_skill"),
+                         int(paid.entry.min()), origin, clock, seasonal_weight=0.22)
+        probability = _probability(design, _fit(design, target, 10))
+        evidence = pd.DataFrame({
+            "entry": renewals.entry,
+            "residual": (target - probability) * decay,
+            "information": probability * (1 - probability) * decay,
+        }).groupby("entry").sum()
+        correction = (evidence.residual / (evidence.information + 16)).clip(-0.30, 0.30)
+        recent += share * correction.reindex(entry).fillna(0).to_numpy()
+    age_weight = np.clip((10 - age[eligible]) / 6, 0, 1)
+    short = lead[eligible]
+    lead_weight = np.minimum(1, 3 / short) * np.clip((6 - short) / 3, 0, 1)
+    support = np.clip((observed_months - 13) / 6, 0, 1)
+    survival = forecast[eligible, 0] / grid.origin_retained.to_numpy()[eligible]
+    log_change = np.expm1(-0.5 * age_weight * lead_weight * support * recent)
+    forecast[eligible, 1:] *= np.exp(log_change * np.log(survival))[:, None]
+    return forecast
+
+
 def competition_forecast(tables, grid, *, replay_cache: MutableMapping | None = None,
-                         mid_tenure_survival=False, member_cash=False):
+                         mid_tenure_survival=False, member_cash=False, young_renewals=False):
     """Use recent retention misses to calibrate cash while preserving survivor forecasts."""
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
     records = training_records(tables, origin)
     base = previous_forecast(tables, grid)
-    if origin - int(records[1].entry.min()) + 1 <= SHORT_HISTORY_MONTHS:
+    observed_months = origin - int(records[1].entry.min()) + 1
+    if observed_months <= SHORT_HISTORY_MONTHS:
         return base
     cash_settings = COMMON | CALIBRATION
     benchmark = renewal_blend(tables, grid, records, cash_settings)
@@ -140,4 +174,6 @@ def competition_forecast(tables, grid, *, replay_cache: MutableMapping | None = 
         base = apply_mid_tenure_survival(base, grid, records[1], origin, lead)
     if member_cash:
         base = refine_member_cash(tables, grid, records[1], origin, lead, base)
+    if young_renewals:
+        base = calibrate_young_cohort_cash(base, grid, records, origin, lead, observed_months)
     return base
