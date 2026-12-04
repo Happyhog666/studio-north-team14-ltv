@@ -5,10 +5,10 @@ import numpy as np
 import pandas as pd
 
 from jiale_model import CALIBRATION, COMMON, SHORT_HISTORY_MONTHS, forecast_jiale, renewal_blend
-from temporal_model import training_records
+from temporal_model import _fit, _probability, training_records
 
 
-MODEL_NAME = "Team 14: rolling retention and robust receipt calibration"
+MODEL_NAME = "Team 14: rolling receipt calibration with mid-tenure survival"
 SEGMENTS = ["channel", "primary_need"]
 CELL = ["entry", *SEGMENTS]
 AGE_BINS = [0, 6, 12, 18, np.inf]
@@ -78,7 +78,44 @@ def retention_correction(tables, paid, origin, cache):
     return result
 
 
-def competition_forecast(tables, grid, *, replay_cache: MutableMapping | None = None):
+def apply_mid_tenure_survival(base, grid, paid, origin, lead):
+    """Scale near-term cash by the direct survival estimate in middle tenure."""
+    age = grid.age_month.to_numpy()
+    eligible = (age > 10) & (age < 19) & (lead <= 3) & (base[:, 0] > 0)
+    if not eligible.any():
+        return base
+    membership = pd.MultiIndex.from_frame(paid[["person_id", "month"]])
+    active = paid.month.eq(origin).to_numpy()
+    cohort_age = paid.age.to_numpy()
+    log_age = np.log1p(cohort_age)
+    phase = paid.month.to_numpy() * (2 * np.pi / 12)
+    premium = paid.premium.to_numpy()
+    design = np.column_stack((np.ones(len(paid)), log_age, cohort_age == 0, cohort_age == 1,
+                              np.maximum(log_age - np.log(7), 0), premium, premium * log_age,
+                              paid.channel.eq("partner"), paid.primary_need.eq("build_skill"),
+                              (paid.month - paid.month.min()) / 12,
+                              0.5 * np.sin(phase), 0.5 * np.cos(phase))).astype(float)
+    cells = paid.loc[active, CELL].copy()
+    survivors = np.ones(active.sum())
+    for horizon in range(1, int(lead[eligible].max()) + 1):
+        settled = paid.month.le(origin - horizon).to_numpy()
+        labels = pd.MultiIndex.from_arrays([paid.person_id, paid.month + horizon]).isin(membership)
+        coefficients = _fit(design[settled], labels[settled].astype(float), 10)
+        survivors = np.minimum(survivors, _probability(design[active], coefficients))
+        cells[horizon] = survivors
+    totals = cells.groupby(CELL, as_index=False).sum()
+    targets = grid.loc[eligible, SEGMENTS].assign(
+        entry=pd.PeriodIndex(grid.loc[eligible, "cohort_month"], freq="M").asi8)
+    expected = targets.merge(totals, on=CELL, how="left", validate="many_to_one").fillna(0)
+    mass = expected[list(range(1, int(lead[eligible].max()) + 1))].to_numpy()
+    ratio = mass[np.arange(len(targets)), lead[eligible] - 1] / base[eligible, 0]
+    weight = 0.5 * np.clip((19 - age[eligible]) / 6, 0, 1) * np.clip((age[eligible] - 10) / 3, 0, 1)
+    base[eligible, 1:] *= (1 + weight * (ratio - 1))[:, None]
+    return base
+
+
+def competition_forecast(tables, grid, *, replay_cache: MutableMapping | None = None,
+                         mid_tenure_survival=False):
     """Use recent retention misses to calibrate cash while preserving survivor forecasts."""
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
     records = training_records(tables, origin)
@@ -98,4 +135,6 @@ def competition_forecast(tables, grid, *, replay_cache: MutableMapping | None = 
     local = pd.Series(pd.cut(age, AGE_BINS, labels=False)).map(correction).fillna(0).to_numpy()
     base[:, 1:] += age_weight[:, None] * (robust[:, 1:] - benchmark[:, 1:])
     base[:, 1:] *= (1 + age_weight * lead_weight * local)[:, None]
+    if mid_tenure_survival:
+        base = apply_mid_tenure_survival(base, grid, records[1], origin, lead)
     return base

@@ -5,6 +5,40 @@ January–December 2026 contribution from the 24 observed acquisition cohorts.
 The default command in the [Run section](#run) fits the final model from
 the eight released tables. Older sections preserve the team's validation history.
 
+## Mid-tenure survival refinement
+
+The entry also estimates survival directly for horizons of one, two, and
+three months from each observed active member's tenure, plan, acquisition
+channel, stated need and calendar month. Each fit uses fully settled
+membership outcomes. The model sums survival probabilities within each
+forecast cell and uses the resulting ratio to adjust cash for forecast ages
+11–18 in the first three months. The adjustment leaves expected retained
+counts and all three forecasts at ages 19 and above unchanged.
+
+We compared daily activity, purchases and recent cohort health as additional
+inputs. The direct survival model using established member and calendar
+fields performed better than those variants on the fourth-quarter primary
+metric. The refinement improves 11 of the 26 overlapping long-history
+windows and lowers mean window WAPE by 0.003 percentage points. The private
+2026 score is unknown.
+
+| Contribution WAPE | Rolling calibration | Mid-tenure survival |
+| --- | ---: | ---: |
+| Fourth quarter of 2025 | 2.496873% | 2.464868% |
+| Same quarter, ages 13–18 | 2.454% | 2.331% |
+| Same quarter, ages 19+ | 4.520% | 4.520% |
+| Six 6-month windows, Jan–Jun 2025 origins | 4.866% | 4.860% |
+| Three 9-month windows, Jan–Mar 2025 origins | 5.194% | 5.172% |
+
+Two offline forecasts using the frozen lockfile and seed 20261116 took 26.78
+and 27.81 seconds and produced the same SHA-256:
+`e0c446afe987e4d89d92c8fd2759469fdef3cd9e6fac70dc4865cce19df608e8`.
+The course command-line validator accepted all 1,152 rows. The new cash
+calibration changed 96 rows and kept all 552 rows at ages 19 and above intact.
+
+Reproduce the [mid-tenure comparison](validation/mid_tenure_survival_scores.csv)
+with `uv run --frozen python rolling_calibration_backtest.py /path/to/pinned/customer-economics-lab mid-tenure-scores.csv --mid-tenure`.
+
 ## Rolling retention and receipt calibration
 
 The competition entry estimates whether earlier forecasts systematically missed
