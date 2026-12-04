@@ -5,6 +5,41 @@ January–December 2026 contribution from the 24 observed acquisition cohorts.
 The default command in the [Run section](#run) fits the final model from
 the eight released tables. Older sections preserve the team's validation history.
 
+## Member payment history
+
+The entry blends in a direct cash forecast for the first three forecast
+months at ages 12–18. The direct forecast learns from active members'
+settled payments, add-ons, refunds, and recent plan changes. The monetary
+targets are posted net revenue and contribution, including zero receipts
+when a member has no posted cash in the target month. The fit begins with
+individual least squares and calibrates those estimates with a robust
+loss at cohort-month level.
+
+The blend grows from zero to its full tenure-specific weight as the
+number of distinct historical cohorts observed at the forecast age
+rises from five to eight. The maximum blend weight is 50%. The model
+fits only to outcomes at or before each cutoff.
+
+| Contribution WAPE | Mid-tenure survival | With payment history |
+| --- | ---: | ---: |
+| Fourth quarter of 2025 | 2.464868% | 2.443986% |
+| Six 6-month windows, Jan–Jun 2025 origins | 4.859843% | 4.859853% |
+| Three 9-month windows, Jan–Mar 2025 origins | 5.171556% | 5.171556% |
+
+Among the 26 overlapping long-history windows, 3 improved, 6 worsened,
+and 17 were unchanged. The improvement is concentrated in the later
+origins that supply more age-matched history. All expected membership
+counts and age-19+ forecasts are unchanged. The private 2026 score is unknown.
+
+The course command-line validator accepted all 1,152 rows. Two offline runs
+with the frozen lockfile and seed 20261116 took 35.42 and 31.80 seconds and
+produced identical predictions. The refinement adjusted 84 cash forecasts.
+The forecast SHA-256 is
+`63cfbb6c56249b542d9d8f9adfd52ab337ee12e291e8da912df86699c39b8553`.
+
+Reproduce the [member payment comparison](validation/member_cash_scores.csv)
+with `uv run --frozen python rolling_calibration_backtest.py /path/to/pinned/customer-economics-lab member-cash-scores.csv --member-cash`.
+
 ## Mid-tenure survival refinement
 
 The entry also estimates survival directly for horizons of one, two, and

@@ -5,10 +5,11 @@ import numpy as np
 import pandas as pd
 
 from jiale_model import CALIBRATION, COMMON, SHORT_HISTORY_MONTHS, forecast_jiale, renewal_blend
+from member_cash import refine_member_cash
 from temporal_model import _fit, _probability, training_records
 
 
-MODEL_NAME = "Team 14: rolling receipt calibration with mid-tenure survival"
+MODEL_NAME = "Team 14: mid-tenure survival with observed member cash"
 SEGMENTS = ["channel", "primary_need"]
 CELL = ["entry", *SEGMENTS]
 AGE_BINS = [0, 6, 12, 18, np.inf]
@@ -115,7 +116,7 @@ def apply_mid_tenure_survival(base, grid, paid, origin, lead):
 
 
 def competition_forecast(tables, grid, *, replay_cache: MutableMapping | None = None,
-                         mid_tenure_survival=False):
+                         mid_tenure_survival=False, member_cash=False):
     """Use recent retention misses to calibrate cash while preserving survivor forecasts."""
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
     records = training_records(tables, origin)
@@ -137,4 +138,6 @@ def competition_forecast(tables, grid, *, replay_cache: MutableMapping | None = 
     base[:, 1:] *= (1 + age_weight * lead_weight * local)[:, None]
     if mid_tenure_survival:
         base = apply_mid_tenure_survival(base, grid, records[1], origin, lead)
+    if member_cash:
+        base = refine_member_cash(tables, grid, records[1], origin, lead, base)
     return base

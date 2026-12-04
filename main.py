@@ -19,7 +19,7 @@ PREDICTIONS = ['predicted_retained','predicted_net_revenue','predicted_contribut
 def predict(tables: dict[str,pd.DataFrame], prediction_grid: pd.DataFrame, *, seed: int) -> pd.DataFrame:
     """Forecast the paid-plan mix and cash receipts from observed inputs."""
     grid = prediction_grid.copy()
-    values = competition_forecast(tables, grid, mid_tenure_survival=True)
+    values = competition_forecast(tables, grid, mid_tenure_survival=True, member_cash=True)
     grid[PREDICTIONS] = pd.DataFrame(values, index=grid.index, columns=PREDICTIONS)
     return grid[KEYS + EXPOSURES + PREDICTIONS]
 
@@ -130,6 +130,7 @@ def main():
     receipt = {'model':MODEL_NAME,
                'rows':len(predictions),'seed':args.seed,'elapsed_seconds':time.monotonic()-started,
                'source_sha256':sha(__file__),'model_sha256':sha(Path(__file__).with_name('competition_model.py')),
+               'member_cash_sha256':sha(Path(__file__).with_name('member_cash.py')),
                'renewal_model_sha256':sha(Path(__file__).with_name('jiale_model.py')),
                'forecast_engine_sha256':sha(Path(__file__).with_name('temporal_model.py')),
                'published_model_sha256':sha(Path(__file__).with_name('plan_model.py')),

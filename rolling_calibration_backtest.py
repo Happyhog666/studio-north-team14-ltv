@@ -15,7 +15,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("release", type=Path)
     parser.add_argument("scores", type=Path)
-    parser.add_argument("--mid-tenure", action="store_true", help="Evaluate the direct mid-tenure survival model.")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--mid-tenure", action="store_true", help="Evaluate the direct mid-tenure survival model.")
+    modes.add_argument("--member-cash", action="store_true", help="Evaluate the member cash forecast.")
     args = parser.parse_args()
     contract = json.loads(Path(__file__).with_name("submission-contract.json").read_text())
     tables = load_tables(args.release / "data", contract)
@@ -26,16 +28,17 @@ def main():
         remaining = min(12, pd.Period("2025-12").ordinal - month.ordinal)
         horizons = sorted({remaining} | {n for n in (3, 6, 9) if n < remaining and month.year == 2025})
         training, grid, actual = fold(tables, history, month, remaining)
-        rolling = competition_forecast(training, grid, replay_cache=replay_cache)
-        if args.mid_tenure:
-            prior = rolling
-            forecast = competition_forecast(training, grid, replay_cache=replay_cache, mid_tenure_survival=True)
-            selected = "Mid-tenure survival"
+        if args.member_cash or args.mid_tenure:
+            prior = competition_forecast(
+                training, grid, replay_cache=replay_cache, mid_tenure_survival=args.member_cash)
+            forecast = competition_forecast(
+                training, grid, replay_cache=replay_cache, mid_tenure_survival=True, member_cash=args.member_cash)
+            selected = "Member cash" if args.member_cash else "Mid-tenure survival"
         else:
             prior = previous_forecast(training, grid)
-            forecast = rolling
+            forecast = competition_forecast(training, grid, replay_cache=replay_cache)
             selected = "Rolling calibration"
-        if args.mid_tenure and month == pd.Period("2025-09", freq="M"):
+        if args.member_cash and month == pd.Period("2025-09", freq="M"):
             official = predict(training, grid, seed=20261116)[PREDICTIONS].to_numpy()
             np.testing.assert_array_equal(official, forecast)
         is_mature = grid.age_month.ge(19).to_numpy()
