@@ -5,6 +5,47 @@ January–December 2026 contribution from the 24 observed acquisition cohorts.
 The default command in the [Run section](#run) fits the final model from
 the eight released tables. Older sections preserve the team's validation history.
 
+## Rolling retention and receipt calibration
+
+The competition entry estimates whether earlier forecasts systematically missed
+retention in three age groups (1–6, 7–12, and 13–18 months). At each cutoff, it
+replays the earlier entry's forecasts for leads 1–3 and uses only outcomes
+that have arrived within the last six observed months. The estimate for each
+group is the predicted-membership-weighted median of actual over predicted
+retention, with at least three observed months and 15 cohort-month forecasts.
+The correction is capped at 4% in either direction and fades to zero by lead
+month 6 and age 19.
+
+This correction scales cash per forecast retained member. The final retention
+counts are the same as in the previous entry. The cash forecast also borrows
+the difference from a fully calibrated Huber fit with a cash penalty of 200.
+The cash adjustment starts after 12 observed months and fades to zero by age 19.
+Replays and calibrations use the submitted history tables. Forecast outcomes
+after the current cutoff are excluded from the predictor.
+
+| Contribution WAPE | Previous entry | Rolling calibration |
+| --- | ---: | ---: |
+| Fourth quarter of 2025 | 2.672743% | 2.496873% |
+| Fourth quarter of 2025, ages 13–18 | 2.827% | 2.454% |
+| Fourth quarter of 2025, ages 19+ | 4.520% | 4.520% |
+| Six 6-month windows, Jan–Jun 2025 origins | 4.764% | 4.866% |
+| Three 9-month windows, Jan–Mar 2025 origins | 5.276% | 5.194% |
+| January 2025 cutoff, next 11 months, ages 13+ | 5.644% | 5.628% |
+
+The fourth-quarter comparison guided selection. These overlapping
+historical windows indicate a trade-off between the six- and nine-month
+averages. The private 2026 score is unknown.
+
+Two offline runs with the frozen lockfile and seed 20261116 produced
+byte-identical predictions in 27.41 and 27.50 seconds. The course
+command-line validator accepted all 1,152 rows. All expected retained
+counts and all 552 rows with age 19 or higher match the predecessor.
+The forecast SHA-256 is
+`8d2eeea131f275d5128459c8693164fa67b80d5068bbab4ce43349c756a86020`.
+
+Reproduce the [rolling calibration comparison](validation/rolling_calibration_scores.csv)
+with `uv run --frozen python rolling_calibration_backtest.py /path/to/pinned/customer-economics-lab rolling-scores.csv`.
+
 ## December 4 competition refinement
 
 The entry applies two small adjustments with more than 12 observed months.

@@ -9,7 +9,7 @@ import time
 import numpy as np
 import pandas as pd
 
-from jiale_model import MODEL_NAME, forecast_jiale
+from competition_model import MODEL_NAME, competition_forecast
 
 KEYS = ['cohort_month','channel','primary_need','calendar_month','age_month']
 EXPOSURES = ['n_acquired','origin_retained']
@@ -19,7 +19,7 @@ PREDICTIONS = ['predicted_retained','predicted_net_revenue','predicted_contribut
 def predict(tables: dict[str,pd.DataFrame], prediction_grid: pd.DataFrame, *, seed: int) -> pd.DataFrame:
     """Forecast the paid-plan mix and cash receipts from observed inputs."""
     grid = prediction_grid.copy()
-    values = forecast_jiale(tables, grid, use_recent_renewals=True, use_young_cash=True, refine_competition=True)
+    values = competition_forecast(tables, grid)
     grid[PREDICTIONS] = pd.DataFrame(values, index=grid.index, columns=PREDICTIONS)
     return grid[KEYS + EXPOSURES + PREDICTIONS]
 
@@ -129,7 +129,8 @@ def main():
     sha = lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest()
     receipt = {'model':MODEL_NAME,
                'rows':len(predictions),'seed':args.seed,'elapsed_seconds':time.monotonic()-started,
-               'source_sha256':sha(__file__),'model_sha256':sha(Path(__file__).with_name('jiale_model.py')),
+               'source_sha256':sha(__file__),'model_sha256':sha(Path(__file__).with_name('competition_model.py')),
+               'renewal_model_sha256':sha(Path(__file__).with_name('jiale_model.py')),
                'forecast_engine_sha256':sha(Path(__file__).with_name('temporal_model.py')),
                'published_model_sha256':sha(Path(__file__).with_name('plan_model.py')),
                'uv_lock_sha256':sha(Path(__file__).with_name('uv.lock')),

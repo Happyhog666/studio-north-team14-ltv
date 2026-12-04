@@ -7,8 +7,9 @@ import numpy as np
 import pandas as pd
 
 from cohort_signal_backtest import fold, score
+from competition_model import previous_forecast
 from jiale_model import forecast_jiale
-from main import PREDICTIONS, load_tables, predict
+from main import load_tables
 
 
 def main():
@@ -26,7 +27,7 @@ def main():
         horizons = sorted({remaining} | {n for n in (3, 6, 9) if n < remaining and month.year == 2025})
         training, grid, actual = fold(tables, history, month, remaining)
         previous = forecast_jiale(training, grid, use_recent_renewals=True, use_young_cash=True)
-        refined = predict(training, grid, seed=20261116)[PREDICTIONS].to_numpy()
+        refined = previous_forecast(training, grid)
         mature = grid.age_month.ge(19).to_numpy()
         np.testing.assert_array_equal(refined[mature], previous[mature])
         if month.year == 2024:

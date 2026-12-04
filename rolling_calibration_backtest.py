@@ -1,0 +1,45 @@
+"""Reproduce competition scores with verified, chronological cutoffs."""
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from cohort_signal_backtest import fold, score
+from competition_model import competition_forecast, previous_forecast
+from main import PREDICTIONS, load_tables, predict
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("release", type=Path)
+    parser.add_argument("scores", type=Path)
+    args = parser.parse_args()
+    contract = json.loads(Path(__file__).with_name("submission-contract.json").read_text())
+    tables = load_tables(args.release / "data", contract)
+    history = pd.read_csv(args.release / "examples/reference/tables/cohort_age_summary.csv")
+    rows = []
+    replay_cache = {}
+    for month in pd.period_range("2024-10", "2025-11", freq="M"):
+        remaining = min(12, pd.Period("2025-12").ordinal - month.ordinal)
+        horizons = sorted({remaining} | {n for n in (3, 6, 9) if n < remaining and month.year == 2025})
+        training, grid, actual = fold(tables, history, month, remaining)
+        prior = previous_forecast(training, grid)
+        forecast = competition_forecast(training, grid, replay_cache=replay_cache)
+        if month == pd.Period("2025-09", freq="M"):
+            official = predict(training, grid, seed=20261116)[PREDICTIONS].to_numpy()
+            np.testing.assert_array_equal(official, forecast)
+        is_mature = grid.age_month.ge(19).to_numpy()
+        np.testing.assert_array_equal(prior[is_mature], forecast[is_mature])
+        np.testing.assert_array_equal(prior[:, 0], forecast[:, 0])
+        if month.year == 2024:
+            np.testing.assert_array_equal(prior, forecast)
+        for name, predictions in (("Previous entry", prior), ("Rolling calibration", forecast)):
+            rows.extend(dict(model=name, **row) for row in score(grid, actual, predictions, month, horizons))
+        print(f"Scored {month}", flush=True)
+    pd.DataFrame(rows).to_csv(args.scores, index=False, float_format="%.9f")
+
+
+if __name__ == "__main__":
+    main()
