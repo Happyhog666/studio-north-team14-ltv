@@ -9,7 +9,7 @@ from temporal_model import forecast_plans, training_records
 
 COMMON = dict(season=1, seasonal_weight=0.1, cash_fit="huber", cash_horizon=12)
 CALIBRATION = dict(cash_penalty=350, cash_threshold=5, cash_mix=0.5)
-MODEL_NAME = "Team 14: three-renewal cohort forecast with young-cohort cash calibration"
+MODEL_NAME = "Team 14: near-term renewal seasonality and mid-tenure cash calibration"
 SHORT_HISTORY_MONTHS = 12
 MIN_TAIL_START_AGE = 6
 
@@ -61,7 +61,7 @@ def young_cohort_cash_adjustment(tables, grid, origin, records, settings, prior)
     return (0.5 * young_weight * age_weight)[:, None] * (adjusted[:, 1:] - prior[:, 1:])
 
 
-def adjust_with_long_history(tables, grid, origin, records, base, prior, flat, settings, *,
+def adjust_with_long_history(grid, origin, records, base, prior, flat, baseline, seasonal, *,
                              mature_guard, taper_mid_tenure):
     """Use different forecast adjustments for younger and more mature cohorts."""
     acquired = pd.to_datetime(grid.cohort_month).dt.to_period("M").astype("int64").to_numpy()
@@ -79,18 +79,28 @@ def adjust_with_long_history(tables, grid, origin, records, base, prior, flat, s
         if taper_mid_tenure:
             # The extra early-cohort effect fades before the mature tenure range.
             seasonal_weight *= np.clip((13 - forecast_tenure) / 4, 0, 1)
-    baseline = np.asarray(published_forecast(tables, grid, calibrate_cash=True, cash_horizon=12))
-    seasonal = renewal_blend(tables, grid, records, settings | {"seasonal_weight": 0.22})
-
     forecast_months = pd.to_datetime(grid.calendar_month).dt.to_period("M").astype("int64").to_numpy()
     lead = (forecast_months - origin)[:, None]
     cash_delta = 0.20 * (lead > 6) * (lead <= 9) * (prior - flat)
     return mix(base, baseline, mature_weight) + seasonal_weight * (seasonal - prior) + cash_delta
 
 
+def refine_competition_forecast(grid, origin, base, baseline, season_delta):
+    age = grid.age_month.to_numpy()
+    receipt_weight = 0.25 * np.minimum(np.clip((age - 8) / 5, 0, 1),
+                                       np.clip((19 - age) / 3, 0, 1))
+    # Compare cash per retained member at the same membership count.
+    active_ratio = np.divide(base[:, :1], baseline[:, :1],
+                             out=np.zeros_like(base[:, :1]), where=baseline[:, :1] > 0)
+    base[:, 1:] += receipt_weight[:, None] * (baseline[:, 1:] * active_ratio - base[:, 1:])
+    lead = pd.PeriodIndex(grid.calendar_month, freq="M").asi8 - origin
+    season_weight = 0.25 * np.clip((13 - age) / 4, 0, 1) * np.clip((6 - lead) / 3, 0, 1)
+    return base + season_weight[:, None] * season_delta
+
+
 def forecast_jiale(tables, grid, *, flatten_short_history=True, adjust_long_history=True,
                    mature_guard=True, taper_mid_tenure=True, use_recent_renewals=False,
-                   use_young_cash=False):
+                   use_young_cash=False, refine_competition=False):
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
     records = training_records(tables, origin)
     tail = short_history_tail(records, origin) if flatten_short_history else {}
@@ -102,8 +112,10 @@ def forecast_jiale(tables, grid, *, flatten_short_history=True, adjust_long_hist
     base = stronger_ridge_blend(previous_candidate, prior, stronger)
     observed_months = origin - int(records[1].entry.min()) + 1
     if adjust_long_history and observed_months > SHORT_HISTORY_MONTHS:
+        benchmark = np.asarray(published_forecast(tables, grid, calibrate_cash=True, cash_horizon=12))
+        seasonal = renewal_blend(tables, grid, records, calibrated | {"seasonal_weight": 0.22})
         base = adjust_with_long_history(
-            tables, grid, origin, records, base, prior, flat, calibrated, mature_guard=mature_guard,
+            grid, origin, records, base, prior, flat, benchmark, seasonal, mature_guard=mature_guard,
             taper_mid_tenure=taper_mid_tenure,
         )
         if use_recent_renewals:
@@ -115,4 +127,6 @@ def forecast_jiale(tables, grid, *, flatten_short_history=True, adjust_long_hist
             base += weight[:, None] * (adjusted - prior)
         if use_young_cash:
             base[:, 1:] += young_cohort_cash_adjustment(tables, grid, origin, records, calibrated, prior)
+        if refine_competition:
+            base = refine_competition_forecast(grid, origin, base, benchmark, seasonal - prior)
     return base

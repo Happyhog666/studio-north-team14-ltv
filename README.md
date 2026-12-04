@@ -5,7 +5,41 @@ January–December 2026 contribution from the 24 observed acquisition cohorts.
 The default command in the [Run section](#run) fits the final model from
 the eight released tables. Older sections preserve the team's validation history.
 
-## Final competition model
+## December 4 competition refinement
+
+The entry applies two small adjustments with more than 12 observed months.
+For members below forecast age 13, it adds up to 25% of the difference
+between the stronger and original renewal seasonality forecasts. It keeps
+that weight through lead month 3 and tapers it to zero at lead month 6.
+For forecast ages 9–18 it also blends in the team baseline's cash per
+retained member, using the main forecast's membership count. The cash
+weight peaks at 25% from age 13 through 16. Both adjustments preserve all
+three predictions at ages 19 and above.
+
+| Contribution WAPE | Previous entry | Refined entry |
+| --- | ---: | ---: |
+| Fourth quarter of 2025 | 2.690% | 2.673% |
+| Six 6-month windows, Jan–Jun 2025 origins | 4.798% | 4.764% |
+| Three 9-month windows, Jan–Mar 2025 origins | 5.330% | 5.276% |
+| January 2025 cutoff, next 11 months, all ages | 5.345% | 5.270% |
+| Same window, ages 13–18 | 5.458% | 5.405% |
+| Same window, ages 13+ | 5.687% | 5.644% |
+| Same window, ages 19+ | 6.708% | 6.708% |
+| Three 12-month windows, 2024 origins | 5.124% | 5.124% |
+
+Overall WAPE fell in 18 of the 26 overlapping long-history windows.
+The worst regression was April's three-month window, up 0.072 percentage
+points. Historical windows guided the selection. The 2026 forecast changed
+576 rows, and all 552 rows at age 19 or above match the previous forecast.
+
+Two offline locked-environment forecasts using seed 20261116 were
+byte-identical and took 4.08 and 4.22 seconds for fitting and prediction.
+All 1,152 rows passed the course command-line validator. The forecast
+SHA-256 is `d7232ee25eac6a677382ecdc28ff5642606b25e4400715d933bfd1646e250e3f`.
+Reproduce the [refinement comparison](validation/competition_refinement_scores.csv)
+with `uv run --frozen python competition_refinement_backtest.py /path/to/pinned/customer-economics-lab refinement-scores.csv`.
+
+## Original competition entry
 
 - **Jiale's renewal model** starts from the observed standard and premium members,
   fits regularized renewal by tenure, plan, calendar month and acquisition cohort,
@@ -28,10 +62,10 @@ the eight released tables. Older sections preserve the team's validation history
   over the fixed team baseline. Blending a quarter of its per-member cash
   difference into the final forecast improves January overall WAPE from
   5.345% to 5.335%, while age 13–18 WAPE rises from 5.458% to 5.466% and the
-  six-month overall mean rises from 4.798% to 4.806%. The final entry uses the
+  six-month overall mean rises from 4.798% to 4.806%. The original entry uses the
   direct cash calibration. [Yining's PR](https://github.com/Happyhog666/studio-north-team14-ltv/pull/2)
 
-| Contribution WAPE | Team baseline | Yun-Hao half-slope | Yining cash components | Previous Jiale | Final |
+| Contribution WAPE | Team baseline | Yun-Hao half-slope | Yining cash components | Previous Jiale | Original entry |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Three 12-month windows, 2024 origins | 5.627% | 5.383% | 5.539% | 5.124% | 5.124% |
 | Six 6-month windows, Jan–Jun 2025 origins | 4.961% | 4.971% | 5.009% | 4.814% | 4.798% |

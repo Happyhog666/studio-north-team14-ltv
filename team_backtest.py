@@ -9,7 +9,7 @@ import pandas as pd
 
 from cohort_signal_backtest import fold, score
 from jiale_model import CALIBRATION, COMMON, SHORT_HISTORY_MONTHS, forecast_jiale, renewal_blend
-from main import PREDICTIONS, load_tables, predict
+from main import load_tables
 from plan_model import forecast_plans as team_baseline
 from temporal_model import training_records
 
@@ -84,7 +84,7 @@ def main():
         horizons = sorted({remaining} | {n for n in (3, 6, 9) if n < remaining})
         training, grid, actual = fold(tables, history, month, remaining)
         models = candidates(training, grid, month, yun, yining)
-        final_values = predict(training, grid, seed=20261116)[PREDICTIONS].to_numpy()
+        final_values = forecast_jiale(training, grid, use_recent_renewals=True, use_young_cash=True)
         np.testing.assert_allclose(final_values, models[FINAL], rtol=0, atol=1e-10)
         models[FINAL] = final_values
         for name, values in models.items():

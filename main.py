@@ -19,7 +19,7 @@ PREDICTIONS = ['predicted_retained','predicted_net_revenue','predicted_contribut
 def predict(tables: dict[str,pd.DataFrame], prediction_grid: pd.DataFrame, *, seed: int) -> pd.DataFrame:
     """Forecast the paid-plan mix and cash receipts from observed inputs."""
     grid = prediction_grid.copy()
-    values = forecast_jiale(tables, grid, use_recent_renewals=True, use_young_cash=True)
+    values = forecast_jiale(tables, grid, use_recent_renewals=True, use_young_cash=True, refine_competition=True)
     grid[PREDICTIONS] = pd.DataFrame(values, index=grid.index, columns=PREDICTIONS)
     return grid[KEYS + EXPOSURES + PREDICTIONS]
 
