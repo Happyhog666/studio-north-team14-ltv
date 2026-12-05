@@ -20,6 +20,7 @@ def main():
     modes.add_argument("--member-cash", action="store_true", help="Evaluate the member cash forecast.")
     modes.add_argument("--young-renewals", action="store_true", help="Evaluate recent renewals for young cohorts.")
     modes.add_argument("--mature-cash", action="store_true", help="Evaluate the mature member cash forecast.")
+    modes.add_argument("--cohort-cash", action="store_true", help="Evaluate cash refinements at cohort level.")
     args = parser.parse_args()
     contract = json.loads(Path(__file__).with_name("submission-contract.json").read_text())
     tables = load_tables(args.release / "data", contract)
@@ -30,7 +31,17 @@ def main():
         remaining = min(12, pd.Period("2025-12").ordinal - month.ordinal)
         horizons = sorted({remaining} | {n for n in (3, 6, 9) if n < remaining and month.year == 2025})
         training, grid, actual = fold(tables, history, month, remaining)
-        if args.mature_cash:
+        if args.cohort_cash:
+            from cohort_cash import refine_cohort_cash
+            from temporal_model import training_records
+
+            prior = competition_forecast(training, grid, replay_cache=replay_cache, mid_tenure_survival=True,
+                                         member_cash=True, young_renewals=True, mature_cash=True)
+            lead = pd.PeriodIndex(grid.calendar_month, freq="M").asi8 - month.ordinal
+            forecast = refine_cohort_cash(training, grid, training_records(training, month.ordinal)[1],
+                                          month.ordinal, lead, prior.copy()) if month.year == 2025 else prior
+            selected = "Cohort cash"
+        elif args.mature_cash:
             settings = dict(mid_tenure_survival=True, member_cash=True, young_renewals=True)
             prior = competition_forecast(training, grid, replay_cache=replay_cache, **settings)
             forecast = competition_forecast(training, grid, replay_cache=replay_cache, mature_cash=True, **settings)
@@ -52,7 +63,7 @@ def main():
             prior = previous_forecast(training, grid)
             forecast = competition_forecast(training, grid, replay_cache=replay_cache)
             selected = "Rolling calibration"
-        if args.mature_cash and month == pd.Period("2025-09", freq="M"):
+        if args.cohort_cash and month == pd.Period("2025-09", freq="M"):
             official = predict(training, grid, seed=20261116)[PREDICTIONS].to_numpy()
             np.testing.assert_array_equal(official, forecast)
         unchanged = grid.age_month.lt(19) if args.mature_cash else grid.age_month.ge(19)

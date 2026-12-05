@@ -4,6 +4,8 @@ from collections.abc import MutableMapping
 import numpy as np
 import pandas as pd
 
+from cohort_cash import refine_cohort_cash
+
 from jiale_model import CALIBRATION, COMMON, SHORT_HISTORY_MONTHS, forecast_jiale, renewal_blend
 from member_cash import refine_member_cash
 from temporal_model import _design, _fit, _probability, training_records
@@ -150,7 +152,7 @@ def calibrate_young_cohort_cash(forecast, grid, records, origin, lead, observed_
 
 def competition_forecast(tables, grid, *, replay_cache: MutableMapping | None = None,
                          mid_tenure_survival=False, member_cash=False, young_renewals=False,
-                         mature_cash=False):
+                         mature_cash=False, cohort_cash=False):
     """Use recent retention misses to calibrate cash while preserving survivor forecasts."""
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
     records = training_records(tables, origin)
@@ -177,4 +179,6 @@ def competition_forecast(tables, grid, *, replay_cache: MutableMapping | None = 
         base = refine_member_cash(tables, grid, records[1], origin, lead, base, mature_cash=mature_cash)
     if young_renewals:
         base = calibrate_young_cohort_cash(base, grid, records, origin, lead, observed_months)
+    if cohort_cash:
+        base = refine_cohort_cash(tables, grid, records[1], origin, lead, base)
     return base

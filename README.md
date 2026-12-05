@@ -5,6 +5,38 @@ January–December 2026 contribution from the 24 observed acquisition cohorts.
 The default command in the [Run section](#run) fits the final model from
 the eight released tables. Older sections preserve the team's validation history.
 
+## Cohort retention and age-matched cash
+
+The competition entry uses two small cohort-level refinements. In leads
+one through three, it blends in a weighted retention estimate for middle
+tenures using the cohort's observed retention, plan mix and cash history.
+The weight fades at age 19 and is capped at 25%. In leads four through six,
+it compares young cohorts with historically observed peers of the same
+age, weighting peers by recency, renewal loss and premium share. It uses
+their changes in cash per retained member to adjust near-term receipts.
+Both refinements use only settled observations at the forecast origin
+and preserve the submitted retained counts.
+
+| Contribution WAPE | Previous entry | Cohort cash |
+| --- | ---: | ---: |
+| Fourth quarter of 2025 | 2.401815% | 2.396924% |
+| Same quarter, ages 13–18 | 2.291154% | 2.271773% |
+| Same quarter, ages 19 and above | 4.248186% | 4.248186% |
+| Six 6-month windows, Jan–Jun 2025 origins | 4.842121% | 4.830737% |
+| Three 9-month windows, Jan–Mar 2025 origins | 5.177662% | 5.170942% |
+
+The fourth-quarter window informed selection. Among 26 overlapping windows,
+15 improved, nine worsened, and two were unchanged. The private 2026 score is
+unknown.
+
+The official validator accepted all 1,152 rows. Two offline runs took 58.33
+and 34.25 seconds with seed 20261116 and produced the same SHA-256
+`b69f7f226e39abde55d1a5dafb0dada6857e711d1dfff126fb4a65c1c6aff072`.
+The refinement changed 192 cash rows and preserved all age-19+ rows.
+
+Reproduce the [cohort cash comparison](validation/cohort_cash_scores.csv)
+with `uv run --frozen python rolling_calibration_backtest.py /path/to/pinned/customer-economics-lab cohort-cash-scores.csv --cohort-cash`.
+
 ## Mature member cash
 
 For forecast ages 19 and above, the first three forecast months can draw
