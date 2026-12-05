@@ -152,7 +152,7 @@ def calibrate_young_cohort_cash(forecast, grid, records, origin, lead, observed_
 
 def competition_forecast(tables, grid, *, replay_cache: MutableMapping | None = None,
                          mid_tenure_survival=False, member_cash=False, young_renewals=False,
-                         mature_cash=False, cohort_cash=False):
+                         mature_cash=False, cohort_cash=False, mature_weight=0.5):
     """Use recent retention misses to calibrate cash while preserving survivor forecasts."""
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
     records = training_records(tables, origin)
@@ -176,7 +176,8 @@ def competition_forecast(tables, grid, *, replay_cache: MutableMapping | None = 
     if mid_tenure_survival:
         base = apply_mid_tenure_survival(base, grid, records[1], origin, lead)
     if member_cash:
-        base = refine_member_cash(tables, grid, records[1], origin, lead, base, mature_cash=mature_cash)
+        base = refine_member_cash(tables, grid, records[1], origin, lead, base, mature_cash=mature_cash,
+                                  mature_weight=mature_weight)
     if young_renewals:
         base = calibrate_young_cohort_cash(base, grid, records, origin, lead, observed_months)
     if cohort_cash:

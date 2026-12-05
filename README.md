@@ -5,6 +5,29 @@ January–December 2026 contribution from the 24 observed acquisition cohorts.
 The default command in the [Run section](#run) fits the final model from
 the eight released tables. Older sections preserve the team's validation history.
 
+## Mature payment weight
+
+The competition entry raises the maximum blend weight for mature-member
+cash from 50% to 75%. The blend still applies only from age 19, to the
+first three forecast months, and fades beyond the observed paid ages.
+It preserves submitted retention counts.
+
+| Contribution WAPE | Previous entry | Higher mature weight |
+| --- | ---: | ---: |
+| Fourth quarter of 2025 | 2.396924% | 2.384261% |
+| Same quarter, ages 19 and above | 4.248186% | 4.112171% |
+| Six 6-month windows | 4.830737% | 4.830827% |
+| Three 9-month windows | 5.170942% | 5.170942% |
+
+Seven overlapping long-history windows improved, two worsened, and
+17 were unchanged. The fourth-quarter results informed model selection.
+The official validator accepted all 1,152 rows. Two offline runs with
+seed 20261116 took 28.78 seconds each and produced the same SHA-256
+`1fedfb29cdefba9b04bfd48047fce3705c922ccaf8c17dced5c53eee37e2fa2c`.
+This refinement changed 80 cash rows.
+Reproduce the [weight comparison](validation/mature_weight_scores.csv)
+with `uv run --frozen python rolling_calibration_backtest.py /path/to/pinned/customer-economics-lab mature-weight-scores.csv --mature-weight`.
+
 ## Cohort retention and age-matched cash
 
 The competition entry uses two small cohort-level refinements. In leads

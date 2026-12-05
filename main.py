@@ -20,7 +20,7 @@ def predict(tables: dict[str,pd.DataFrame], prediction_grid: pd.DataFrame, *, se
     """Forecast the paid-plan mix and cash receipts from observed inputs."""
     grid = prediction_grid.copy()
     values = competition_forecast(tables, grid, mid_tenure_survival=True, member_cash=True, young_renewals=True,
-                                  mature_cash=True, cohort_cash=True)
+                                  mature_cash=True, cohort_cash=True, mature_weight=0.75)
     grid[PREDICTIONS] = pd.DataFrame(values, index=grid.index, columns=PREDICTIONS)
     return grid[KEYS + EXPOSURES + PREDICTIONS]
 

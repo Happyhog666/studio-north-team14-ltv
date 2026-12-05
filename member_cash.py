@@ -62,7 +62,7 @@ def fit_cash(design, observed, group):
     return coefs
 
 
-def refine_member_cash(tables, grid, paid, origin, lead, forecast, *, mature_cash=False):
+def refine_member_cash(tables, grid, paid, origin, lead, forecast, *, mature_cash=False, mature_weight=0.5):
     """Blend a direct cash forecast where enough cohorts reached the forecast age."""
     age = grid.age_month.to_numpy()
     history_by_age = paid.groupby("age").entry.nunique()
@@ -72,7 +72,7 @@ def refine_member_cash(tables, grid, paid, origin, lead, forecast, *, mature_cas
     if mature_cash:
         support_at_tail = np.clip((int(paid.age.max()) + 3 - age) / 3, 0, 1)
         mature_at_cutoff = np.clip((age - lead - 14) / 4, 0, 1)
-        weight += 0.5 * (age >= 19) * support_at_tail * mature_at_cutoff
+        weight += mature_weight * (age >= 19) * support_at_tail * mature_at_cutoff
     eligible = (weight > 0) & (lead <= 3) & (forecast[:, 0] > 0)
     if not eligible.any():
         return forecast
