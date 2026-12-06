@@ -21,7 +21,7 @@ def posted_cash(tables, origin):
     ].sum()
 
 
-def member_design(paid, cash):
+def member_design(paid, cash, *, tenure_trend=False):
     panel = paid[["person_id", "month", *CELL, "premium", "age"]].merge(
         cash, on=["person_id", "month"], how="left", validate="one_to_one")
     panel = panel.sort_values(["person_id", "month"], ignore_index=True)
@@ -41,6 +41,9 @@ def member_design(paid, cash):
         trailing.addons, trailing.refund_amount / 12, (trailing.margin - panel.margin) / 12,
         premium - previous_plan.to_numpy(dtype=float),
     )).astype(float)
+    if tenure_trend:
+        trend = (panel.month - panel.month.min()) / 12
+        design = np.insert(design, 10, trend * np.clip((age - 12) / 7, 0, 1), axis=1)
     return panel, design
 
 
@@ -77,7 +80,7 @@ def refine_member_cash(tables, grid, paid, origin, lead, forecast, *, mature_cas
     if not eligible.any():
         return forecast
     cash = posted_cash(tables, origin)
-    panel, design = member_design(paid, cash)
+    panel, design = member_design(paid, cash, tenure_trend=paid.age.max() >= 18)
     cash = cash.set_index(["person_id", "month"])
     active = panel.month.eq(origin).to_numpy()
     groups = pd.MultiIndex.from_frame(panel[["entry", "month"]])
