@@ -1,3 +1,25 @@
+## Calibration from settled long-horizon forecasts
+
+Starting in forecast month seven, the model uses completed chronological
+replays to estimate recent contribution bias by projected tenure and forecast
+lead. It reconstructs realized contribution from the released transaction
+ledger and applies half the estimated bias, capped at 1.5% in either direction.
+The fit uses only receipts settled by the forecast cutoff and requires
+observations in at least three calendar months for an eligible group.
+
+| Historical forecast | Prior entry WAPE | Calibrated WAPE |
+|---|---:|---:|
+| 9 months from April 2025 | 4.6337% | 4.5906% |
+| 8 months from May 2025 | 7.1150% | 6.9194% |
+| 7 months from June 2025 | 5.6575% | 5.5266% |
+
+Seven other evaluated origins were unchanged, including four 12-month
+windows that lacked enough settled replays. These are overlapping historical
+windows and do not establish the private 2026 score.
+
+Reproduce the historical comparison with
+`uv run --frozen python late_cash_backtest.py /path/to/pinned/customer-economics-lab calibration-scores.csv`.
+
 ## Annual forecast adjustment
 
 The entry fits a pooled shifted Beta-Geometric survival curve using only

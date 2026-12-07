@@ -11,6 +11,7 @@ import pandas as pd
 
 from competition_model import MODEL_NAME, competition_forecast
 from annual_retention import survival_ratio
+from late_cash_calibration import late_cash_factor
 
 KEYS = ['cohort_month','channel','primary_need','calendar_month','age_month']
 EXPOSURES = ['n_acquired','origin_retained']
@@ -18,6 +19,17 @@ PREDICTIONS = ['predicted_retained','predicted_net_revenue','predicted_contribut
 
 
 def predict(tables: dict[str,pd.DataFrame], prediction_grid: pd.DataFrame, *, seed: int) -> pd.DataFrame:
+    """Forecast from observed tables and calibrate using settled forecasts."""
+    forecast = predict_base(tables, prediction_grid, seed=seed)
+    months = pd.PeriodIndex(forecast.calendar_month, freq="M").asi8
+    origin = int(months.min()) - 1
+    factor = late_cash_factor(tables, forecast, origin, months - origin,
+                              lambda replay_tables, replay_grid: predict_base(replay_tables, replay_grid, seed=seed))
+    forecast[PREDICTIONS[1:]] = forecast[PREDICTIONS[1:]].mul(factor, axis=0)
+    return forecast
+
+
+def predict_base(tables, prediction_grid, *, seed):
     """Forecast the paid-plan mix and cash receipts from observed inputs."""
     grid = prediction_grid.copy()
     months = pd.PeriodIndex(grid.calendar_month, freq="M").asi8
