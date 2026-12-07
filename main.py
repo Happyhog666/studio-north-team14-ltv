@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from competition_model import MODEL_NAME, competition_forecast
+from annual_retention import survival_ratio
 
 KEYS = ['cohort_month','channel','primary_need','calendar_month','age_month']
 EXPOSURES = ['n_acquired','origin_retained']
@@ -19,8 +20,18 @@ PREDICTIONS = ['predicted_retained','predicted_net_revenue','predicted_contribut
 def predict(tables: dict[str,pd.DataFrame], prediction_grid: pd.DataFrame, *, seed: int) -> pd.DataFrame:
     """Forecast the paid-plan mix and cash receipts from observed inputs."""
     grid = prediction_grid.copy()
+    months = pd.PeriodIndex(grid.calendar_month, freq="M").asi8
+    origin = int(months.min()) - 1
+    lead = months - origin
+    age = grid.age_month.to_numpy()
+    origin_age = age - lead
+    weight = (origin_age > 0) * np.clip((14 - origin_age) / 6, 0, 1) * np.clip((23 - age) / 4, 0, 1)
     values = competition_forecast(tables, grid, mid_tenure_survival=True, member_cash=True, young_renewals=True,
-                                  mature_cash=True, cohort_cash=True, mature_weight=0.75)
+                                  mature_cash=True, cohort_cash=True, mature_weight=0.75,
+                                  annual_cash_weight=weight)
+    if lead.max() > 6:
+        ratio = survival_ratio(tables, grid, origin, lead, values)
+        values *= (1 + 0.25 * weight * (ratio - 1))[:, None]
     grid[PREDICTIONS] = pd.DataFrame(values, index=grid.index, columns=PREDICTIONS)
     return grid[KEYS + EXPOSURES + PREDICTIONS]
 

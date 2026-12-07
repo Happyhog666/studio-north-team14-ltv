@@ -18,8 +18,9 @@ AGE_BINS = [0, 6, 12, 18, np.inf]
 MIN_HISTORY = 10
 
 
-def previous_forecast(tables, grid):
-    return forecast_jiale(tables, grid, use_recent_renewals=True, use_young_cash=True, refine_competition=True)
+def previous_forecast(tables, grid, *, annual_cash_weight=None):
+    return forecast_jiale(tables, grid, use_recent_renewals=True, use_young_cash=True, refine_competition=True,
+                          annual_cash_weight=annual_cash_weight)
 
 
 def snapshot(tables, origin):
@@ -152,11 +153,11 @@ def calibrate_young_cohort_cash(forecast, grid, records, origin, lead, observed_
 
 def competition_forecast(tables, grid, *, replay_cache: MutableMapping | None = None,
                          mid_tenure_survival=False, member_cash=False, young_renewals=False,
-                         mature_cash=False, cohort_cash=False, mature_weight=0.5):
+                         mature_cash=False, cohort_cash=False, mature_weight=0.5, annual_cash_weight=None):
     """Use recent retention misses to calibrate cash while preserving survivor forecasts."""
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
     records = training_records(tables, origin)
-    base = previous_forecast(tables, grid)
+    base = previous_forecast(tables, grid, annual_cash_weight=annual_cash_weight)
     observed_months = origin - int(records[1].entry.min()) + 1
     if observed_months <= SHORT_HISTORY_MONTHS:
         return base

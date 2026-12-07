@@ -1,3 +1,24 @@
+## Annual forecast adjustment
+
+The entry fits a pooled shifted Beta-Geometric survival curve using only
+observed renewal decisions. After forecast month six, it blends 25% of the
+alternative curve, anchored to the existing forecast's retained count and
+recent renewal rate. It also restores part of the existing long-term receipts
+trend. Both adjustments skip cohorts with no completed tenure and fade at
+older starting and projected ages.
+
+| Historical forecast | Prior entry WAPE | Annual adjustment WAPE |
+|---|---:|---:|
+| 12 months from November 2024 | 4.8300% | 4.8096% |
+| 12 months from December 2024 | 5.3739% | 5.2751% |
+| 12 months from January 2025 | 5.1676% | 5.0533% |
+| 11 months from February 2025 | 5.1556% | 5.1318% |
+| 9 months from April 2025 | 4.7598% | 4.6337% |
+
+The full-year windows overlap and have shorter training histories than the
+2026 forecast. The adjustment leaves predictions through month six unchanged.
+The competition entry fits directly from the eight released inputs.
+
 # Team 14 · Studio North LTV bakeoff
 
 This branch is Team 14's final competition entry. It forecasts the remaining

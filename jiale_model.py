@@ -100,7 +100,7 @@ def refine_competition_forecast(grid, origin, base, baseline, season_delta):
 
 def forecast_jiale(tables, grid, *, flatten_short_history=True, adjust_long_history=True,
                    mature_guard=True, taper_mid_tenure=True, use_recent_renewals=False,
-                   use_young_cash=False, refine_competition=False):
+                   use_young_cash=False, refine_competition=False, annual_cash_weight=None):
     origin = pd.Period(grid.calendar_month.min(), freq="M").ordinal - 1
     records = training_records(tables, origin)
     tail = short_history_tail(records, origin) if flatten_short_history else {}
@@ -129,4 +129,7 @@ def forecast_jiale(tables, grid, *, flatten_short_history=True, adjust_long_hist
             base[:, 1:] += young_cohort_cash_adjustment(tables, grid, origin, records, calibrated, prior)
         if refine_competition:
             base = refine_competition_forecast(grid, origin, base, benchmark, seasonal - prior)
+    if annual_cash_weight is not None:
+        lead = pd.PeriodIndex(grid.calendar_month, freq="M").asi8 - origin
+        base[:, 1:] += (0.20 * (lead > 6) * annual_cash_weight)[:, None] * (prior[:, 1:] - flat[:, 1:])
     return base
