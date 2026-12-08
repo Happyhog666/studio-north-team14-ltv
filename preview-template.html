@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Studio North | Monthly Review</title>
+<style>
+:root{color-scheme:light;--ink:#172b29;--muted:#4d635e;--accent:#14594b;--line:#dbe7e1}
+*{box-sizing:border-box}body{margin:0;background:#f3f7f4;color:var(--ink);font:15px/1.5 "Instrument Sans",system-ui,sans-serif}
+header{background:#103b33;color:#fff;padding:36px max(5vw,calc((100vw - 1160px)/2)) 30px}
+header p{margin:0;color:#d1e8df}h1{font-size:clamp(28px,4vw,44px);line-height:1.15;margin:8px 0 20px;letter-spacing:-.04em}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,select{border:1px solid #bdcec6;border-radius:7px;background:white;color:#173b32;font:inherit;padding:7px 12px}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+main{max-width:1200px;padding:22px 20px 48px;margin:auto}
+h2{font-size:21px;margin:0 0 12px;letter-spacing:-.02em}
+p{margin:0 0 14px;color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+.card,.panel{background:white;border:1px solid var(--line);border-radius:12px;padding:16px}
+.metric{font-weight:700;font-size:clamp(22px,3vw,34px);display:block;line-height:1.2;margin-top:6px;font-variant-numeric:tabular-nums}
+.panel{margin-bottom:16px}
+.scroll{overflow:auto;max-height:465px}
+table{width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{text-align:right;padding:7px 10px;border-bottom:1px solid var(--line)}
+th:first-child{text-align:left;position:sticky;left:0;background:white}
+thead th{position:sticky;top:0;background:#edf4ef;z-index:1}
+thead th:first-child{z-index:2;background:#edf4ef}
+.future{color:#697b74;background:#f2f5f3}
+.legend{display:flex;gap:8px 16px;flex-wrap:wrap;margin-bottom:12px;font-size:13px}
+.dot{display:inline-block;width:.8em;height:.8em;border-radius:2px;margin-right:5px}
+.mix-label{min-width:90px}.mix-cell{min-width:200px}.stack{display:flex;height:16px;border-radius:4px;overflow:hidden}
+.targets{display:grid;grid-template-columns:1fr 1fr;gap:12px}.targets p{margin:0}
+@media(max-width:540px){.cards,.targets{grid-template-columns:1fr}.card{display:flex;justify-content:space-between;align-items:center}.metric{margin:0}header{padding:24px 20px}}
+</style>
+<header>
+<p>Studio North</p>
+<h1>Monthly Review</h1>
+<div class="controls"><label for="month">As of month-end</label>
+<button type="button" id="previous" aria-label="Previous month">←</button>
+<select id="month"></select>
+<button type="button" id="next" aria-label="Next month">→</button></div>
+</header>
+<main>
+<div class="cards" id="metrics" aria-live="polite"></div>
+<section class="panel">
+<h2>Retention by joining month</h2>
+<p>Read down a column to compare cohorts at the same age. A dash marks a month beyond the selected cutoff.</p>
+<div class="scroll" id="retention"></div>
+</section>
+<section class="panel">
+<h2>New-member mix</h2>
+<div class="legend" id="legend"></div>
+<div class="scroll" id="mix"></div>
+</section>
+<section class="panel">
+<h2>Cohort economics</h2>
+<p>Contribution excludes variable costs. Twelve-month contribution LTV is discounted at 1% per month and shown before acquisition cost. Earlier months show observed 12-month values where available. The December 2025 view adds the full-history forecasts.</p>
+<div class="scroll" id="economics"></div>
+</section>
+<section class="panel">
+<h2>Six-month cohort comparison</h2>
+<p>Part I, Table 1. January–June cohorts in each year, weighted by the number of acquired members. Each cohort must have six observed months.</p>
+<div class="scroll" id="comparison"></div>
+</section>
+<section class="panel">
+<h2>Acquisition decisions</h2>
+<p>Latest completed test per segment. Incremental CAC is additional spend divided by estimated additional buyers. Earlier benchmarks average 12 fully observed months across eligible historical cohorts, weighted by acquired members. December uses the report’s July 2025 cohort benchmark, which includes a forecast. Both comparisons assume additional buyers have comparable value.</p>
+<div class="scroll" id="experiments"></div>
+</section>
+</main>
+<script>
+const data = /*__DATA__*/null;
+const dates = Object.keys(data.months).sort();
+const month = document.querySelector("#month");
+const previous = document.querySelector("#previous");
+const next = document.querySelector("#next");
+const colors = ["#176354", "#62b39b", "#755096", "#b992d2"];
+const names = ["Search · Build skill", "Search · Save time", "Partner · Build skill", "Partner · Save time"];
+const count = new Intl.NumberFormat("en-US");
+const money = new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0});
+const dollars = new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",minimumFractionDigits:2});
+const amount = value => value == null ? "—" : dollars.format(value);
+const longDate = new Intl.DateTimeFormat("en-US",{month:"long",year:"numeric",timeZone:"UTC"});
+const shortDate = new Intl.DateTimeFormat("en-US",{month:"short",year:"numeric",timeZone:"UTC"});
+dates.forEach((date,index) => month.add(new Option(longDate.format(new Date(date)),index)));
+month.value = "5";
+document.querySelector("#legend").innerHTML = names.map((label,index) =>
+  `<span><i class="dot" style="background:${colors[index]}"></i>${label}</span>`).join("");
+
+function table(headers, rows) {
+  return `<table><thead><tr>${headers.map(label => `<th scope="col">${label}</th>`).join("")}</tr></thead><tbody>${
+    rows.map(([name,...values]) => `<tr><th scope="row">${name}</th>${
+      values.map(value => `<td>${value}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+
+function renderEconomics(known, cutoff, latest) {
+  const rows = known.slice().reverse().map(cohort => {
+    const history = data.cash[cohort].filter(row => row.month <= cutoff);
+    const current = history.at(-1);
+    const recovery = history.find(row => row.balance_per_customer >= 0);
+    const forecast = latest ? data.valuations[cohort] : null;
+    let value = "Not yet available";
+    if (history.length >= 12) value = `${amount(current.discounted)} · Observed`;
+    else if (forecast) value = `${amount(forecast.ltv)} · Forecast (${(100*forecast.share).toFixed(0)}%)`;
+    const payback = recovery ? `Month ${recovery.age+1} · Observed`
+      : forecast?.payback ? `Month ${forecast.payback} · Forecast` : "Not reached";
+    return [shortDate.format(new Date(cohort)),history.length,amount(current.cac),
+            amount(current.cumulative_contribution/current.n),amount(current.balance_per_customer),value,payback];
+  });
+  document.querySelector("#economics").innerHTML = table(
+    ["Cohort","Observed months","CAC / member","Observed contribution / member",
+      "Observed cash after CAC / member","12-month contribution LTV","Payback"],rows);
+}
+
+function renderComparison(cutoff) {
+  const rows = [2024,2025].map(year => {
+    const keys = [1,2,3,4,5,6].map(n => `${year}-0${n}-01`);
+    const records = keys.map(key => data.cash[key][5]).filter(row => row && row.month <= cutoff);
+    if (records.length < keys.length) return [`Jan–Jun ${year}`,`${records.length} of 6 mature`,"—","—","—","—"];
+    const sum = key => records.reduce((total,row) => total+row[key],0);
+    const n = sum("n");
+    return [`Jan–Jun ${year}`,"6 of 6 mature",`${(100*sum("retained")/n).toFixed(1)}%`,
+      amount(sum("acquisition_spend")/n),amount(sum("cumulative_contribution")/n),
+      amount((sum("cumulative_contribution")-sum("acquisition_spend"))/n)];
+  });
+  document.querySelector("#comparison").innerHTML = table(
+    ["Acquisition cohorts","Coverage","Month 6 retention","Blended CAC","6-month contribution / member","6-month cash after CAC / member"],rows);
+}
+
+function renderExperiments(cutoff, nextMonth, latest) {
+  const completed = new Map();
+  for (const row of data.experiments) {
+    if (row.end > nextMonth + "T00:00:00") continue;
+    const earlier = completed.get(row.segment);
+    if (!earlier || row.end > earlier.end || (row.end === earlier.end && row.id > earlier.id)) completed.set(row.segment,row);
+  }
+  const rows = names.map((name,index) => {
+    const row = completed.get(index);
+    if (!row) return [name,"No completed test yet","—","—","—","—","—"];
+    const historical = data.matureValues.filter(item => item.segment === index && item.available <= cutoff);
+    const members = historical.reduce((sum,item) => sum + item.members,0);
+    const observedValue = members ? historical.reduce((sum,item) => sum + item.value*item.members,0)/members : null;
+    const forecastValue = latest ? data.decision[row.id]?.value : null;
+    const value = forecastValue ?? observedValue;
+    const label = value == null ? "—" : `${amount(value)} · ${forecastValue == null ? "Observed" : "Includes forecast"}`;
+    const gap = value == null || row.icac == null ? null : value-row.icac;
+    return [name,shortDate.format(new Date(row.testMonth)),row.buyers.toLocaleString("en-US"),
+      amount(row.icac),row.lower != null && row.upper != null ? `${amount(row.lower)}–${amount(row.upper)}` : "—",
+      label,amount(gap)];
+  });
+  document.querySelector("#experiments").innerHTML = table(
+    ["Segment","Test month","Additional buyers","Incremental CAC","Uncertainty interval",
+      "12-month value benchmark","Value less incremental CAC"],rows);
+}
+
+function render() {
+  const index = Number(month.value);
+  const cutoff = dates[index];
+  const known = dates.slice(0,index+1);
+  const latest = index === dates.length - 1;
+  renderEconomics(known, cutoff, latest);
+  renderComparison(cutoff);
+  renderExperiments(cutoff, dates[index+1] ?? "2026-01-01", latest);
+  previous.disabled = index === 0;
+  next.disabled = index === dates.length - 1;
+  const totals = data.months[cutoff];
+  const metrics = [["Active members",count.format(totals.members)],
+                   ["Net revenue",money.format(totals.revenue)],
+                   ["Acquisition spend",money.format(totals.spend)]];
+  document.querySelector("#metrics").innerHTML = metrics.map(([label,value]) =>
+    `<div class="card">${label}<strong class="metric">${value}</strong></div>`).join("");
+  const headings = known.map((_, age) => `<th scope="col">Month ${age+1}</th>`).join("");
+  const rows = known.map(cohort => {
+    const values = new Map(data.retention[cohort].filter(row => row.month <= cutoff)
+      .map(row => [row.age,row.rate]));
+    const cells = known.map((_, age) => {
+      if (!values.has(age)) return '<td class="future" aria-label="Not yet observed">—</td>';
+      const rate = values.get(age);
+      return `<td style="background:rgba(38,142,112,${0.05+0.33*rate})">${(rate*100).toFixed(1)}%</td>`;
+    }).join("");
+    return `<tr><th scope="row">${shortDate.format(new Date(cohort))}</th>${cells}</tr>`;
+  }).join("");
+  document.querySelector("#retention").innerHTML =
+    `<table aria-label="Retention triangle"><thead><tr><th scope="col">Cohort</th>${headings}</tr></thead><tbody>${rows}</tbody></table>`;
+
+  const mixRows = known.slice().reverse().map(cohort => {
+    const counts = data.mix[cohort];
+    const total = counts.reduce((sum,value) => sum+value,0);
+    const shares = counts.map(value => total ? (100*value/total).toFixed(1) : "0.0");
+    const labels = shares.map((share,i) => `${names[i]} ${share}%`);
+    const bars = shares.map((share,i) =>
+      `<span title="${labels[i]}" style="flex:${counts[i]};background:${colors[i]}"></span>`).join("");
+    return `<tr><th scope="row" class="mix-label">${shortDate.format(new Date(cohort))}</th>
+      <td class="mix-cell"><div class="stack" role="img" aria-label="${labels.join(", ")}">${bars}</div></td>
+      <td>${count.format(total)}</td></tr>`;
+  }).join("");
+  document.querySelector("#mix").innerHTML =
+    `<table><thead><tr><th scope="col">Cohort</th><th scope="col">Segment shares</th>
+    <th scope="col">New members</th></tr></thead><tbody>${mixRows}</tbody></table>`;
+}
+previous.addEventListener("click",() => {month.selectedIndex--;render();});
+next.addEventListener("click",() => {month.selectedIndex++;render();});
+month.addEventListener("change",render);
+render();
+</script>
+</html>
