@@ -7,19 +7,20 @@ from member_cash import posted_cash
 from temporal_model import training_records
 
 
-def late_cash_factor(tables, grid, origin, lead, predict_base, cache=None):
+def late_cash_factor(tables, grid, origin, lead, predict_base, cache=None, *, include_retention=False):
     """Estimate a bounded cash correction from earlier long-horizon forecasts."""
     factor = np.ones(len(grid))
     late = lead >= 7
+    retention = np.ones(len(grid))
     if not late.any():
-        return factor
+        return (factor, retention) if include_retention else factor
     cache = {} if cache is None else cache
     _, paid = training_records(tables, origin)
     first = int(paid.entry.min())
     earliest = max(first + 5, origin - 17)
     latest = origin - 7
     if latest - earliest < 2:
-        return factor
+        return (factor, retention) if include_retention else factor
 
     counts = paid.groupby([*CELL, "month"], as_index=False).size()
     entries = paid.drop_duplicates("person_id").set_index("person_id").entry
@@ -39,8 +40,10 @@ def late_cash_factor(tables, grid, origin, lead, predict_base, cache=None):
             replay["cohort_month"] = months_as_dates(replay.entry)
             replay["calendar_month"] = months_as_dates(replay.month)
             replay["age_month"] = replay.month - replay.entry
-            replay["pred"] = predict_base(snapshot(tables, past), replay)["predicted_contribution"]
-            cache[past] = replay.groupby(["entry", "month", "age_month", "lead"], as_index=False).pred.sum()
+            predicted = predict_base(snapshot(tables, past), replay)
+            replay["pred"] = predicted["predicted_contribution"]
+            replay["retained"] = predicted["predicted_retained"]
+            cache[past] = replay.groupby(["entry", "month", "age_month", "lead"], as_index=False)[["pred", "retained"]].sum()
         samples.append(cache[past])
     settled = pd.concat(samples, ignore_index=True)
     settled = settled.loc[settled.month.between(origin - 5, origin) & settled.lead.ge(7)].copy()
@@ -53,4 +56,15 @@ def late_cash_factor(tables, grid, origin, lead, predict_base, cache=None):
     bias = ((groups.actual - groups.pred) / (groups.pred + 5000)).where(groups.distinct.ge(3), 0)
     lookup = pd.MultiIndex.from_arrays([np.digitize(grid.age_month[late], [7, 13, 19]), (lead[late] - 1) // 3])
     factor[late] += 0.5 * bias.clip(-0.03, 0.03).reindex(lookup).fillna(0).to_numpy()
+    if include_retention:
+        actual_retained = counts.groupby(["entry", "month"])["size"].sum()
+        settled["actual_retained"] = actual_retained.reindex(index).fillna(0).to_numpy()
+        settled["origin_band"] = np.digitize(settled.age_month - settled.lead, [3, 7, 13, 19])
+        groups = settled.groupby(["origin_band", "lead"]).agg(
+            observed=("actual_retained", "sum"), predicted=("retained", "sum"), months=("month", "nunique"))
+        bias = ((groups.observed - groups.predicted) / (groups.predicted + 250)).where(groups.months.ge(3), 0)
+        start_age = grid.age_month.to_numpy() - lead
+        lookup = pd.MultiIndex.from_arrays([np.digitize(start_age[late], [3, 7, 13, 19]), lead[late]])
+        retention[late] += 0.5 * bias.clip(-0.05, 0.05).reindex(lookup).fillna(0).to_numpy()
+        return factor, retention
     return factor

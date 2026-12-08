@@ -1,3 +1,24 @@
+## Settled retention calibration for months seven through twelve
+
+The same historical replays now also estimate signed retained-member bias by
+cohort age at the forecast origin and exact forecast lead. At least three
+settled calendar months are needed. Half the shrunk bias is applied, capped
+at 2.5% in either direction. The model enforces non-increasing expected
+retention for every cell and uses that retained-count change to scale the
+existing per-member economics. All fitting uses the released inputs.
+
+| Historical forecast | Prior entry WAPE | Retention-calibrated WAPE |
+|---|---:|---:|
+| 9 months from April 2025 | 4.5906% | 4.5677% |
+| 8 months from May 2025 | 6.9194% | 6.7348% |
+| 7 months from June 2025 | 5.5266% | 5.5176% |
+
+The other seven raw-input replay windows were unchanged. All four
+12-month windows had too little settled evidence to enable this calibration.
+The full release supports calibration, but its private outcomes are unknown.
+Reproduce the comparison with
+`uv run --frozen python late_retention_backtest.py /path/to/pinned/customer-economics-lab scores.csv`.
+
 ## Calibration from settled long-horizon forecasts
 
 Starting in forecast month seven, the model uses completed chronological

@@ -23,9 +23,17 @@ def predict(tables: dict[str,pd.DataFrame], prediction_grid: pd.DataFrame, *, se
     forecast = predict_base(tables, prediction_grid, seed=seed)
     months = pd.PeriodIndex(forecast.calendar_month, freq="M").asi8
     origin = int(months.min()) - 1
-    factor = late_cash_factor(tables, forecast, origin, months - origin,
-                              lambda replay_tables, replay_grid: predict_base(replay_tables, replay_grid, seed=seed))
-    forecast[PREDICTIONS[1:]] = forecast[PREDICTIONS[1:]].mul(factor, axis=0)
+    cash, retention = late_cash_factor(
+        tables, forecast, origin, months - origin,
+        lambda replay_tables, replay_grid: predict_base(replay_tables, replay_grid, seed=seed),
+        include_retention=True,
+    )
+    original = forecast[PREDICTIONS[0]].to_numpy()
+    ordered = forecast.assign(adjusted=original * retention).sort_values("age_month")
+    constrained = ordered.groupby(KEYS[:3]).adjusted.cummin().reindex(forecast.index).to_numpy()
+    scale = np.divide(constrained, original, out=np.ones(len(forecast)), where=original > 0)
+    forecast[PREDICTIONS[0]] = constrained
+    forecast[PREDICTIONS[1:]] = forecast[PREDICTIONS[1:]].mul(cash * scale, axis=0)
     return forecast
 
 
