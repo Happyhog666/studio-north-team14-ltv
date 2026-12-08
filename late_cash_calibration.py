@@ -60,11 +60,20 @@ def late_cash_factor(tables, grid, origin, lead, predict_base, cache=None, *, in
         actual_retained = counts.groupby(["entry", "month"])["size"].sum()
         settled["actual_retained"] = actual_retained.reindex(index).fillna(0).to_numpy()
         settled["origin_band"] = np.digitize(settled.age_month - settled.lead, [3, 7, 13, 19])
-        groups = settled.groupby(["origin_band", "lead"]).agg(
-            observed=("actual_retained", "sum"), predicted=("retained", "sum"), months=("month", "nunique"))
-        bias = ((groups.observed - groups.predicted) / (groups.predicted + 250)).where(groups.months.ge(3), 0)
         start_age = grid.age_month.to_numpy() - lead
         lookup = pd.MultiIndex.from_arrays([np.digitize(start_age[late], [3, 7, 13, 19]), lead[late]])
+        estimates = []
+        for target in range(7, 13):
+            distance = (settled.lead - target).abs()
+            nearby = settled.loc[distance.le(2)].copy()
+            weight = 0.5 ** distance.loc[nearby.index]
+            nearby["residual"] = (nearby.actual_retained - nearby.retained) * weight
+            nearby["exposure"] = nearby.retained * weight
+            pooled = nearby.groupby("origin_band").agg(
+                residual=("residual", "sum"), exposure=("exposure", "sum"), months=("month", "nunique"))
+            estimate = (pooled.residual / (pooled.exposure + 250)).where(pooled.months.ge(3), 0)
+            estimates.append(estimate.rename(target))
+        bias = pd.concat(estimates, axis=1).stack()
         retention[late] += 0.5 * bias.clip(-0.05, 0.05).reindex(lookup).fillna(0).to_numpy()
         return factor, retention
     return factor

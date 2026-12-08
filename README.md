@@ -1,7 +1,8 @@
 ## Settled retention calibration for months seven through twelve
 
 The same historical replays now also estimate signed retained-member bias by
-cohort age at the forecast origin and exact forecast lead. At least three
+cohort age at the forecast origin and forecast lead. Nearby leads within two months
+contribute at half weight per month of distance. At least three
 settled calendar months are needed. Half the shrunk bias is applied, capped
 at 2.5% in either direction. The model enforces non-increasing expected
 retention for every cell and uses that retained-count change to scale the
@@ -12,6 +13,12 @@ existing per-member economics. All fitting uses the released inputs.
 | 9 months from April 2025 | 4.5906% | 4.5677% |
 | 8 months from May 2025 | 6.9194% | 6.7348% |
 | 7 months from June 2025 | 5.5266% | 5.5176% |
+
+Pooling nearby forecast leads reduced the separate nine-month replay from
+4.5677% to 4.4715% and the seven-month replay from 5.5176% to 5.4897%.
+The other eight tested windows were unchanged relative to the exact-lead
+calibration, including all four 12-month windows. Ages 19+ improved in the
+seven-month window and were unchanged in the other windows.
 
 The other seven raw-input replay windows were unchanged. All four
 12-month windows had too little settled evidence to enable this calibration.
