@@ -1,3 +1,15 @@
+## Stronger annual tail from forecast month eight
+
+From forecast month eight, the entry strengthens its existing annual-tail
+adjustment at projected ages below 19. It also strengthens the settled
+retention correction for these later leads. The underlying historical
+replays keep the unstrengthened specification. The change improved six of
+ten historical windows, left three unchanged, and worsened one. The original
+three 12-month windows averaged 5.0219% contribution WAPE versus 5.0460%
+previously. The eight- and nine-month windows improved to 6.6443% and 4.4389%.
+Ages 19+ were unchanged on these historical windows. The long windows
+overlap, and the private 2026 score remains unknown.
+
 ## Settled retention calibration for months seven through twelve
 
 The same historical replays now also estimate signed retained-member bias by

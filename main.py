@@ -20,7 +20,7 @@ PREDICTIONS = ['predicted_retained','predicted_net_revenue','predicted_contribut
 
 def predict(tables: dict[str,pd.DataFrame], prediction_grid: pd.DataFrame, *, seed: int) -> pd.DataFrame:
     """Forecast from observed tables and calibrate using settled forecasts."""
-    forecast = predict_base(tables, prediction_grid, seed=seed)
+    forecast = predict_base(tables, prediction_grid, seed=seed, strengthen_tail=True)
     months = pd.PeriodIndex(forecast.calendar_month, freq="M").asi8
     origin = int(months.min()) - 1
     cash, retention = late_cash_factor(
@@ -28,6 +28,7 @@ def predict(tables: dict[str,pd.DataFrame], prediction_grid: pd.DataFrame, *, se
         lambda replay_tables, replay_grid: predict_base(replay_tables, replay_grid, seed=seed),
         include_retention=True,
     )
+    retention = 1 + (1 + 0.5 * (months - origin >= 8)) * (retention - 1)
     original = forecast[PREDICTIONS[0]].to_numpy()
     ordered = forecast.assign(adjusted=original * retention).sort_values("age_month")
     constrained = ordered.groupby(KEYS[:3]).adjusted.cummin().reindex(forecast.index).to_numpy()
@@ -37,7 +38,7 @@ def predict(tables: dict[str,pd.DataFrame], prediction_grid: pd.DataFrame, *, se
     return forecast
 
 
-def predict_base(tables, prediction_grid, *, seed):
+def predict_base(tables, prediction_grid, *, seed, strengthen_tail=False):
     """Forecast the paid-plan mix and cash receipts from observed inputs."""
     grid = prediction_grid.copy()
     months = pd.PeriodIndex(grid.calendar_month, freq="M").asi8
@@ -46,12 +47,16 @@ def predict_base(tables, prediction_grid, *, seed):
     age = grid.age_month.to_numpy()
     origin_age = age - lead
     weight = (origin_age > 0) * np.clip((14 - origin_age) / 6, 0, 1) * np.clip((23 - age) / 4, 0, 1)
-    values = competition_forecast(tables, grid, mid_tenure_survival=True, member_cash=True, young_renewals=True,
-                                  mature_cash=True, cohort_cash=True, mature_weight=0.75,
-                                  annual_cash_weight=weight)
+    settings = dict(mid_tenure_survival=True, member_cash=True, young_renewals=True,
+                    mature_cash=True, cohort_cash=True, mature_weight=0.75)
+    values = competition_forecast(tables, grid, annual_cash_weight=weight, **settings)
     if lead.max() > 6:
         ratio = survival_ratio(tables, grid, origin, lead, values)
         values *= (1 + 0.25 * weight * (ratio - 1))[:, None]
+    eligible = (lead >= 8) & (age < 19) & (weight > 0)
+    if strengthen_tail and eligible.any():
+        original = competition_forecast(tables, grid, **settings)
+        values[eligible] += 0.75 * (values[eligible] - original[eligible])
     grid[PREDICTIONS] = pd.DataFrame(values, index=grid.index, columns=PREDICTIONS)
     return grid[KEYS + EXPOSURES + PREDICTIONS]
 
